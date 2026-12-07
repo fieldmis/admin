@@ -14,8 +14,6 @@ label.l{display:block;font-size:12px;color:var(--mut);margin-bottom:3px}
 select,textarea,input[type=number],input[type=date],input[type=file],button.ddb{width:100%;padding:6px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--fg);font:inherit}
 button.ddb{text-align:left;cursor:pointer;font-weight:400}
 .dd{position:relative}
-.ddp{position:absolute;z-index:20;left:0;min-width:100%;width:max-content;max-width:340px;max-height:270px;overflow:auto;background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:6px 8px;box-shadow:0 4px 14px #0003}
-.ddp label{display:flex;gap:6px;align-items:center;margin:0;padding:2px 0;font-size:13px;color:var(--fg);cursor:pointer}
 .ddt{margin-bottom:4px;font-size:12px}.ddt a{color:var(--ac);cursor:pointer;margin-right:12px}
 .cb{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding-top:20px}.cb label{display:flex;gap:5px;align-items:center}
 button{padding:8px 16px;border:0;border-radius:6px;background:var(--ac);color:#fff;font-weight:600;cursor:pointer;margin-right:8px}
@@ -28,6 +26,24 @@ th{position:sticky;top:0;background:var(--hd)}td.n{text-align:right}tr.f td{font
 @media(max-width:300px){.g2{grid-template-columns:1fr}}
 .hide{display:none!important}
 summary{cursor:pointer;font-weight:600;margin-bottom:6px}textarea{resize:vertical}
+body.noscroll{overflow:hidden}
+.ddm,.mpo{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:60;display:flex;align-items:flex-end;justify-content:center}
+.mpo{align-items:center}@media(min-width:600px){.ddm{align-items:center}}
+.ddbox{background:var(--bg);width:min(440px,100%);max-height:86vh;display:flex;flex-direction:column;border-radius:14px 14px 0 0;padding:12px 14px;box-shadow:0 -4px 20px #0004}
+@media(min-width:600px){.ddbox{border-radius:14px}}
+.ddh{display:flex;justify-content:space-between;align-items:center;font-size:16px;margin-bottom:8px}.ddx{cursor:pointer;font-size:20px;padding:4px 8px;color:var(--mut)}
+.dds{width:100%;padding:10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit;margin-bottom:8px}
+.ddt{display:flex;gap:16px;align-items:center;margin-bottom:6px;font-size:13px}.ddt a{color:var(--ac);cursor:pointer;padding:4px 0}.ddn{margin-left:auto;color:var(--mut)}
+.ddl{overflow:auto;flex:1;min-height:120px;border-top:1px solid var(--bd)}
+.ddl label{display:flex;gap:10px;align-items:center;margin:0;padding:11px 4px;font-size:15px;color:var(--fg);border-bottom:1px solid var(--bd);cursor:pointer}
+.ddl input{width:20px;height:20px;flex:none}.ddz{padding:16px;color:var(--mut)}
+button.ddd{width:100%;margin:10px 0 0;padding:12px}
+.mpbox{background:var(--bg);width:min(320px,94vw);border-radius:12px;padding:12px;box-shadow:0 6px 24px #0005}
+.mph{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-weight:600;font-size:16px}
+.mph button{background:none;color:var(--fg);font-size:22px;padding:2px 16px;margin:0}
+.mpg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.mpg button{margin:0;padding:14px 0;background:transparent;color:var(--fg);font-weight:500;border-radius:6px;font-size:15px}
+.mpg button.on{background:#0d6efd;color:#fff}.mpg button:disabled,.mph button:disabled{opacity:.3}
 </style></head><body>
 <h1>Mechanic Activity Reports</h1>
 <div id="st">Loading data...</div>
@@ -307,7 +323,7 @@ function sAgg(o,ms,pred,P){ // Bizom -> {month: sales volume}; P (optional Map) 
     let u=A.get(x.b);if(!u){u={};A.set(x.b,u)}u[x.m]=(u[x.m]||0)+x.v;
     if(P){let q=P.get(x.b);if(!q){q={};P.set(x.b,q)}const w=q[x.m]||(q[x.m]={});w[x.pr]=(w[x.pr]||0)+x.v}}
   return A}
-function tAgg(o,ms,byBiz){ // tertiary (scan) volume per Bizom (via Linked Bizom) or per workshop code
+function tAgg(o,ms,byBiz,P){ // tertiary (scan) volume per Bizom (via Linked Bizom) or per workshop code
   const M=new Set(ms),A=new Map(),dc=new Map(),unm=new Set(),bs=bizSet(o),codes=byBiz?null:codeSet(o);
   for(const x of D.rec.values()){
     if(!M.has(x.m)||!has2(o.segs,x.seg)||!has2(o.prods,x.pr)||!has2(o.packs,x.pk))continue;
@@ -315,7 +331,8 @@ function tAgg(o,ms,byBiz){ // tertiary (scan) volume per Bizom (via Linked Bizom
     if(byBiz){key=lnk(x.c);if(!key){unm.add(x.c);continue}if(bs.set&&!bs.set.has(key))continue;
       let d=dc.get(key);if(d===undefined){d=has2(o.dists,bdist(key));dc.set(key,d)}if(!d)continue}
     else{key=x.c;if(codes&&!codes.has(key))continue;let d=dc.get(key);if(d===undefined){d=has2(o.dists,eff(key));dc.set(key,d)}if(!d)continue}
-    let u=A.get(key);if(!u){u={};A.set(key,u)}u[x.m]=(u[x.m]||0)+x.v}
+    let u=A.get(key);if(!u){u={};A.set(key,u)}u[x.m]=(u[x.m]||0)+x.v;
+    if(P){let q=P.get(key);if(!q){q={};P.set(key,q)}const w=q[x.m]||(q[x.m]={});w[x.pr]=(w[x.pr]||0)+x.v}}
   return{A,unm:unm.size}}
 function perOK(o){if(!o.from||!o.to)throw new Error('Choose the period.');if(o.from>o.to)throw new Error('Period from must not be after Period to.');return mrange(o.from,o.to)}
 const totN=(rows,pre,n)=>{const r=['Total',...Array(pre-1).fill('')];for(let j=0;j<n;j++)r.push(rnd(rows.reduce((a,x)=>a+(+x[pre+j]||0),0)));return r};
@@ -383,8 +400,9 @@ function bPerf(o){
   if(!o.bF||!o.bT||!o.cF||!o.cT)throw new Error('Choose the Base and Comparison periods.');
   if(o.bF>o.bT||o.cF>o.cT)throw new Error('Period from must not be after Period to.');
   const sales=o.pdt==='s',byBiz=sales||o.plvl!=='c';if(sales&&!S.months.size)throw new Error(NOSALES);
+  const PM=o.layout==='product'&&!!o.prods&&o.prods.size>0,PP=PM?new Map():null; // PM: product-wise trend columns (only when products are selected)
   const mb=mrange(o.bF,o.bT),mc=mrange(o.cF,o.cT),all=[...new Set([...mb,...mc])];
-  let A,unm=0;if(sales)A=sAgg(o,all);else{const t=tAgg(o,all,byBiz);A=t.A;unm=t.unm}
+  let A,unm=0;if(sales)A=sAgg(o,all,null,PP);else{const t=tAgg(o,all,byBiz,PP);A=t.A;unm=t.unm}
   let items=[];
   for(const[k,u]of A){const bt=sumM(u,mb),ct=sumM(u,mc);if(bt<=0&&ct<=0)continue;
     const ba=bt/mb.length,ca=ct/mc.length,ch=ca-ba;let pct=null,s;
@@ -397,12 +415,20 @@ function bPerf(o){
   const rows=items.map(x=>[...(byBiz?binfo(x.k):info(x.k)),rnd(x.bt),mb.length,rnd(x.ba),rnd(x.ct),mc.length,rnd(x.ca),rnd(x.ch),x.pct===null?'':x.pct,x.s]);
   const sb=items.reduce((a,x)=>a+x.ba,0),sc=items.reduce((a,x)=>a+x.ca,0),n=lead.length;
   const foot=[[ 'Total',...Array(n-1).fill(''),rnd(items.reduce((a,x)=>a+x.bt,0)),'',rnd(sb),rnd(items.reduce((a,x)=>a+x.ct,0)),'',rnd(sc),rnd(sc-sb),sb>0?rnd((sc-sb)/sb*100):'','']];
-  const toks=idToks(o);
+  const toks=idToks(o);let head=[...lead,...tail],plNote='';
+  if(PM){ // product-wise trend: Base avg, Comparison avg and growth % for each product (products with no volume in either period are hidden)
+    const pv=(k,L,p)=>{const q=PP.get(k);return q?L.reduce((a,m)=>a+(((q[m]||{})[p])||0),0):0};
+    const plist=[...o.prods].sort((a,b)=>(a===''?1:0)-(b===''?1:0)||a.localeCompare(b));
+    const live=plist.filter(p=>items.some(x=>pv(x.k,mb,p)!==0||pv(x.k,mc,p)!==0));
+    const g=(b,c)=>b>0?(c>0?rnd((c-b)/b*100):-100):(c>0?'New':'');
+    live.forEach(p=>{const nm=p||'(Blank)';head.push(`${nm} Base Avg / Month`,`${nm} Comparison Avg / Month`,`${nm} Growth / Decline %`)});
+    items.forEach((x,i)=>live.forEach(p=>{const b=pv(x.k,mb,p)/mb.length,c=pv(x.k,mc,p)/mc.length;rows[i].push(rnd(b),rnd(c),g(b,c))}));
+    live.forEach(p=>{let b=0,c=0;items.forEach(x=>{b+=pv(x.k,mb,p)/mb.length;c+=pv(x.k,mc,p)/mc.length});foot[0].push(rnd(b),rnd(c),g(b,c))});
+    plNote=' Product-wise columns.'+(plist.length>live.length?` ${plist.length-live.length} product${plist.length-live.length>1?'s':''} with no values hidden.`:'')}
   const note=`Performance Benchmarking - ${sales?'Sales':'Tertiary (scans)'} volume, ${byBiz?'Bizom ID-wise':'Share ID-wise'}. Base ${spanOf(mb[0],mb[mb.length-1])} (${mb.length} month${mb.length>1?'s':''}) vs Comparison ${spanOf(mc[0],mc[mc.length-1])} (${mc.length} month${mc.length>1?'s':''}); growth/decline % is on monthly average volume. `+
-    `${rows.length} rows (Growing ${cnt.Growing||0}, Declining ${cnt.Declining||0}, Stable ${cnt.Stable||0}, New ${cnt.New||0}, Lost ${cnt.Lost||0} in the full result).`+
-    (!sales&&byBiz&&unm?` ${unm} workshop code${unm>1?'s':''} with no Linked Bizom ${unm>1?'are':'is'} left out.`:'')+idNote(toks,A)+
-    '';
-  return{head:[...lead,...tail],rows,foot,note}}
+    `${rows.length} rows (Growing ${cnt.Growing||0}, Declining ${cnt.Declining||0}, Stable ${cnt.Stable||0}, New ${cnt.New||0}, Lost ${cnt.Lost||0} in the full result).`+plNote+
+    (!sales&&byBiz&&unm?` ${unm} workshop code${unm>1?'s':''} with no Linked Bizom ${unm>1?'are':'is'} left out.`:'')+idNote(toks,A);
+  return{head,rows,foot,note}}
 
 function bSoto(o){
   if(!S.months.size)throw new Error(NOSALES);
@@ -462,17 +488,26 @@ const st=t=>$('st').textContent=t;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 // multi-select dropdown with checkboxes (nothing ticked = All)
 function dd(id,label,onchg){
-  const el=$(id);el.className='dd';el.innerHTML=`<label class="l">${label}</label><button type="button" class="ddb"></button><div class="ddp hide"></div>`;
-  const b=el.querySelector('.ddb'),p=el.querySelector('.ddp'),S=new Set();let opts=[];
-  const txt=()=>{b.textContent=!S.size||S.size===opts.length?'All':S.size===1?([...S][0]||'(Blank)'):S.size+' selected'};
-  const draw=()=>{p.innerHTML='<div class="ddt"><a data-a="all">Select all</a><a data-a="clr">Clear</a></div>'+
-    opts.map((v,i)=>`<label><input type="checkbox" data-i="${i}"${S.has(v)?' checked':''}>${esc(v||'(Blank)')}</label>`).join('');txt()};
-  b.onclick=()=>p.classList.toggle('hide');
+  const el=$(id);el.className='dd';
+  el.innerHTML=`<label class="l">${label}</label><button type="button" class="ddb"></button>
+<div class="ddm hide"><div class="ddbox"><div class="ddh"><b>${esc(label)}</b><a class="ddx" data-a="x">&#10005;</a></div>
+<input type="search" class="dds" placeholder="Search ${esc(label)}..." autocomplete="off">
+<div class="ddt"><a data-a="all">Select all</a><a data-a="clr">Clear</a><span class="ddn"></span></div>
+<div class="ddl"></div><button type="button" class="ddd" data-a="x">Done</button></div></div>`;
+  const b=el.querySelector('.ddb'),p=el.querySelector('.ddm'),q=el.querySelector('.dds'),L=el.querySelector('.ddl'),N=el.querySelector('.ddn'),S=new Set();let opts=[];
+  const txt=()=>{b.textContent=!S.size||S.size===opts.length?'All':S.size===1?([...S][0]||'(Blank)'):S.size+' selected';N.textContent=S.size?S.size+' of '+opts.length+' selected':'All ('+opts.length+')'};
+  const vis=()=>{const f=q.value.trim().toLowerCase();return opts.map((v,i)=>[v,i]).filter(([v])=>!f||(v||'(Blank)').toLowerCase().includes(f))}; // options matching the search box
+  const draw=()=>{L.innerHTML=vis().map(([v,i])=>`<label><input type="checkbox" data-i="${i}"${S.has(v)?' checked':''}>${esc(v||'(Blank)')}</label>`).join('')||'<div class="ddz">No match</div>';txt()};
+  const open=()=>{p.classList.remove('hide');document.body.classList.add('noscroll');if(window.matchMedia&&matchMedia('(pointer:fine)').matches)q.focus()};
+  const close=()=>{p.classList.add('hide');document.body.classList.remove('noscroll')};
   const chg=()=>{if(onchg)onchg()};
-  p.onchange=e=>{const v=opts[e.target.dataset.i];e.target.checked?S.add(v):S.delete(v);txt();chg()};
-  p.onclick=e=>{const a=e.target.dataset.a;if(!a)return;a==='all'?opts.forEach(v=>S.add(v)):S.clear();draw();chg()};
-  document.addEventListener('click',e=>{if(!el.contains(e.target))p.classList.add('hide')});
-  return{S,set:o=>{opts=o;S.clear();draw();chg()}}}
+  b.onclick=open;q.oninput=draw;
+  p.onchange=e=>{if(e.target.dataset.i==null)return;const v=opts[e.target.dataset.i];e.target.checked?S.add(v):S.delete(v);txt();chg()};
+  p.onclick=e=>{const a=e.target.dataset.a;
+    if(e.target===p||a==='x'){close();return}
+    if(a==='all'){vis().forEach(([v])=>S.add(v));draw();chg()}else if(a==='clr'){vis().forEach(([v])=>S.delete(v));draw();chg()}};
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!p.classList.contains('hide'))close()});
+  return{S,set:o=>{opts=o;S.clear();q.value='';draw();chg()}}}
 const F={dist:dd('fDist','Distributor'),seg:dd('fSeg','Segment'),prod:dd('fProd','Product',()=>ui()),pack:dd('fPack','Pack Size')};
 
 function parse(text,fn){return new Promise((res,rej)=>Papa.parse(text,{header:true,skipEmptyLines:true,transformHeader:h=>h.trim(),
@@ -526,18 +561,33 @@ const RDESC={sActive:'Bizom IDs that billed at least X volume in a calendar mont
  perf:'Compares the monthly average volume of a Base period with a Comparison period to find growing and declining outlets or mechanics.',
  soto:'Bizom-wise comparison of Secondary (Share SKU sales) volume with Tertiary (scan) volume.',
  shift:'Bizom IDs whose volume moved between higher and lower product hierarchy within the same Segment and Viscosity Grade; the earlier part of the period is compared with the later part.'};
+// Month picker: year header with arrows and a Jan-Dec grid (replaces the long month list); the hidden <select> keeps holding the value
+const MPN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],MPIDS=['from','to','bF','bT','cF','cT','spl'],MP={id:null,y:0};
+function mpLabel(id){const s=$(id),b=$(id+'_b');if(b){b.textContent=s.value?mlabel(s.value):'Select month';b.disabled=!s.options.length}}
+function mpInit(id){const s=$(id);s.style.display='none';const b=document.createElement('button');b.type='button';b.className='ddb mpb';b.id=id+'_b';s.after(b);b.onclick=()=>mpOpen(id);mpLabel(id)}
+function mpDraw(){const s=$(MP.id),av=new Set([...s.options].map(o=>o.value)),ys=[...av].map(v=>+v.slice(0,4)),lo=Math.min(...ys),hi=Math.max(...ys);
+  $('mpY').textContent=MP.y;$('mpP').disabled=MP.y<=lo;$('mpN').disabled=MP.y>=hi;
+  $('mpG').innerHTML=MPN.map((n,i)=>{const v=MP.y+'-'+String(i+1).padStart(2,'0');return`<button type="button" data-v="${v}"${av.has(v)?'':' disabled'}${v===s.value?' class="on"':''}>${n}</button>`}).join('')}
+function mpOpen(id){const s=$(id);if(!s.options.length)return;MP.id=id;MP.y=+(s.value||s.options[s.options.length-1].value).slice(0,4);mpDraw();$('mpo').classList.remove('hide');document.body.classList.add('noscroll')}
+function mpClose(){$('mpo').classList.add('hide');document.body.classList.remove('noscroll')}
+(function(){const o=document.createElement('div');o.id='mpo';o.className='mpo hide';
+  o.innerHTML='<div class="mpbox"><div class="mph"><button type="button" id="mpP">&#8249;</button><span id="mpY"></span><button type="button" id="mpN">&#8250;</button></div><div class="mpg" id="mpG"></div></div>';document.body.appendChild(o);
+  o.onclick=e=>{if(e.target===o){mpClose();return}if(e.target.disabled)return;const v=e.target.dataset&&e.target.dataset.v;
+    if(e.target.id==='mpP'){MP.y--;mpDraw()}else if(e.target.id==='mpN'){MP.y++;mpDraw()}
+    else if(v){const s=$(MP.id);s.value=v;mpLabel(MP.id);mpClose();s.dispatchEvent(new Event('change',{bubbles:true}))}};
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!o.classList.contains('hide'))mpClose()})})();
 function monthsFor(r){const d=[...D.months].sort(),sl=[...S.months].sort();
   if(['sActive','sInactive','sTop','shift'].includes(r))return sl;
   if(r==='soto'){const i=sl.filter(m=>D.months.has(m));return i.length?i:[...new Set([...d,...sl])].sort()}
   return d}
-function fillSel(id,ms,def){const el=$(id),cur=el.value;el.innerHTML=ms.map(m=>`<option value="${m}">${mlabel(m)}</option>`).join('');el.value=ms.includes(cur)?cur:def}
+function fillSel(id,ms,def){const el=$(id),cur=el.value;el.innerHTML=ms.map(m=>`<option value="${m}">${mlabel(m)}</option>`).join('');el.value=ms.includes(cur)?cur:def;mpLabel(id)}
 function fillRep(){const t=$('rtype').value,L=REPS[t==='A'?'anal':$('cat').value],cur=$('rep').value;$('catBox').classList.toggle('hide',t==='A');
   $('rep').innerHTML=L.map(([v,l])=>`<option value="${v}">${l}</option>`).join('');$('rep').value=L.some(x=>x[0]===cur)?cur:L[0][0]}
 function ui(){const r=$('rep').value,cur=$('view').value,v=VIEWS[r]||['month'],day=DAYREP.includes(r),nw=NEWREP.includes(r);
   if(r==='perf'){const ms=[...($('pdt').value==='s'?S.months:D.months)].sort(),n=ms.length;
     fillSel('bF',ms,ms[Math.max(0,n-6)]);fillSel('bT',ms,ms[Math.max(0,n-4)]);fillSel('cF',ms,ms[Math.max(0,n-3)]);fillSel('cT',ms,ms[n-1])}
   else{const ms=monthsFor(r);fillSel('from',ms,ms[0]);fillSel('to',ms,ms[ms.length-1])}
-  const wantProd=F.prod.S.size>0&&(!nw||SALESREP.includes(r));$('layoutBox').classList.toggle('hide',!wantProd);if(!wantProd)$('layout').value='std';const pm=$('layout').value==='product';
+  const wantProd=F.prod.S.size>0&&(!nw||SALESREP.includes(r)||r==='perf');$('layoutBox').classList.toggle('hide',!wantProd);if(!wantProd)$('layout').value='std';const pm=$('layout').value==='product';
   $('dayBox').classList.toggle('hide',!day);$('monBox').classList.toggle('hide',day||r==='perf');$('calcStd').classList.toggle('hide',pm||nw);$('calcPrd').classList.toggle('hide',!pm||nw);
   $('view').innerHTML=v.map(x=>`<option value="${x}">${x==='month'?'Month-wise':'Period total'}</option>`).join('');
   $('view').value=v.includes(cur)?cur:v[0];$('view').disabled=v.length===1;$('topOpt').classList.toggle('hide',r!=='top'&&r!=='sTop');$('rankBox').classList.toggle('hide',r==='sTop');
@@ -549,7 +599,7 @@ function ui(){const r=$('rep').value,cur=$('view').value,v=VIEWS[r]||['month'],d
     sp.innerHTML=o.map(m=>`<option value="${m}">${mlabel(m)}</option>`).join('');sp.value=o.includes(c)?c:(ms.length>1?ms[Math.ceil(ms.length/2)]:'')}
   $('rdesc').textContent=RDESC[r]||''}
 $('rtype').onchange=()=>{fillRep();ui()};$('cat').onchange=()=>{fillRep();ui()};
-$('rep').onchange=ui;$('layout').onchange=ui;$('summ').onchange=ui;$('pdt').onchange=ui;$('from').onchange=ui;$('to').onchange=ui;fillRep();ui();
+$('rep').onchange=ui;$('layout').onchange=ui;$('summ').onchange=ui;$('pdt').onchange=ui;$('from').onchange=ui;$('to').onchange=ui;MPIDS.forEach(mpInit);fillRep();ui();
 $('go').onclick=()=>{try{
   const clampD=(v)=>v<D.minD?D.minD:v>D.maxD?D.maxD:v,dF=$("dFrom").value&&clampD($('dFrom').value),dT=$("dTo").value&&clampD($('dTo').value);
   OUT=build({rep:$('rep').value,from:$('from').value,to:$('to').value,dFrom:dF,dTo:dT,layout:$('layout').value,calc1:$('calc1').value,view:$('view').value,calc:{s:$('cS').checked,v:$('cV').checked},
