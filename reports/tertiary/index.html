@@ -86,7 +86,7 @@ button.ddd{width:100%;margin:10px 0 0;padding:12px}
 <details id="cust" style="margin-bottom:12px"><summary>Customize</summary>
  <div class="g"><div id="fSeg"></div><div id="fProd"></div><div id="fPack"></div>
   <div id="layoutBox" class="hide"><label class="l">Layout</label><select id="layout"><option value="std">Standard</option><option value="product">Product-wise columns</option></select></div>
-  <div class="cb hide" id="sumBox"><label><input type="checkbox" id="summ"> Summarised (distributor-wise summary instead of user-wise)</label></div>
+  <div class="cb hide" id="sumBox"><label><input type="checkbox" id="summ"> Summarised (distributor-wise summary instead of <span id="sumTx">user-wise</span>)</label></div>
   <div class="cb hide" id="rawBox"><label><input type="checkbox" id="raw"> Raw data (row-level, master details filled in)</label></div></div></details>
 <div class="g1">
  <div class="cb" id="calcStd"><span style="color:var(--mut);font-size:12px">Calculations:</span>
@@ -321,7 +321,7 @@ function sAgg(o,ms,pred,P){ // Bizom -> {month: sales volume}; P (optional Map) 
     if(!M.has(x.m)||!has2(o.segs,x.seg)||!has2(o.prods,x.pr)||!has2(o.packs,x.pk)||(pred&&!pred(x))||(bs.set&&!bs.set.has(x.b)))continue;
     let d=dc.get(x.b);if(d===undefined){d=has2(o.dists,bdist(x.b));dc.set(x.b,d)}if(!d)continue;
     let u=A.get(x.b);if(!u){u={};A.set(x.b,u)}u[x.m]=(u[x.m]||0)+x.v;
-    if(P){let q=P.get(x.b);if(!q){q={};P.set(x.b,q)}const w=q[x.m]||(q[x.m]={});w[x.pr]=(w[x.pr]||0)+x.v}}
+    if(P){let q=P.get(x.b);if(!q){q={};P.set(x.b,q)}const w=q[x.m]||(q[x.m]={}),pk=x.pt+'\u0001'+x.pr+'\u0001'+x.vis;w[pk]=(w[pk]||0)+x.v}}
   return A}
 function tAgg(o,ms,byBiz,P){ // tertiary (scan) volume per Bizom (via Linked Bizom) or per workshop code
   const M=new Set(ms),A=new Map(),dc=new Map(),unm=new Set(),bs=bizSet(o),codes=byBiz?null:codeSet(o);
@@ -338,27 +338,40 @@ function perOK(o){if(!o.from||!o.to)throw new Error('Choose the period.');if(o.f
 const totN=(rows,pre,n)=>{const r=['Total',...Array(pre-1).fill('')];for(let j=0;j<n;j++)r.push(rnd(rows.reduce((a,x)=>a+(+x[pre+j]||0),0)));return r};
 const byDist=(a,b)=>String(a.d).localeCompare(String(b.d));
 
+// product-wise columns for Sales data are keyed by Pack Type > Product > Viscosity Grade (joined with \u0001); tertiary data uses the product name only
+const kSplit=k=>{const a=String(k).split('\u0001');return a.length===3?{pt:a[0],pr:a[1],vis:a[2]}:{pt:'',pr:String(k),vis:''}};
+const klab=k=>{const a=kSplit(k);return `${a.pt||'(No pack type)'} | ${a.pr||'(Blank)'}${a.vis?' ('+a.vis+')':''}`};
+const kOrder=(a,b)=>{const x=kSplit(a),y=kSplit(b);return (x.pt===''?1:0)-(y.pt===''?1:0)||x.pt.localeCompare(y.pt)||x.pr.localeCompare(y.pr)||x.vis.localeCompare(y.vis)};
 function buildNew(o){
   if(o.rep==='perf')return bPerf(o);if(o.rep==='soto')return bSoto(o);if(o.rep==='shift')return bShift(o);
   if(!S.months.size)throw new Error(NOSALES);
   const PM=o.layout==='product'&&!!o.prods&&o.prods.size>0,PP=PM?new Map():null; // PM: product-wise columns (only when products are selected)
   const ms=perOK(o),span=spanOf(ms[0],ms[ms.length-1]),lab=ms.map(m=>mlabel(m)+' Volume'),bs=bizSet(o),A=sAgg(o,ms,null,PP),idn=idNote(bs.toks,A);
-  const bl=Array(BH.length-1).fill(''),pn=p=>p||'(Blank)';
-  const plist=PM?[...o.prods].sort((a,b)=>(a==='')-(b==='')||a.localeCompare(b)):[];
-  const pv=(b,m,p)=>(((PP&&PP.get(b))||{})[m]||{})[p]||0; // volume of product p, Bizom b, month m
-  const liveOf=(items,show)=>plist.filter(p=>items.some(x=>ms.some(m=>show(x,m)&&pv(x.b,m,p)!==0))); // products with no values are hidden
-  const hid=L=>PM&&plist.length>L.length?` ${plist.length-L.length} product${plist.length-L.length>1?'s':''} with no values hidden.`:'';
-  const pcols=(L)=>ms.flatMap(m=>L.map(p=>`${mlabel(m)} ${pn(p)} (Volume)`));
+  const bl=Array(BH.length-1).fill('');
+  // product-wise columns: one group per Pack Type > Product (Viscosity Grade), each group has one column per month (period view: one column)
+  const plist=PM?[...new Set([...PP.values()].flatMap(q=>Object.values(q).flatMap(w=>Object.keys(w))))].sort(kOrder):[];
+  const pv=(b,m,k)=>(((PP&&PP.get(b))||{})[m]||{})[k]||0; // volume of column-key k, Bizom b, month m
+  const liveOf=(items,show)=>plist.filter(k=>items.some(x=>ms.some(m=>show(x,m)&&pv(x.b,m,k)!==0))); // columns with no values are hidden
+  const hid=L=>PM&&plist.length>L.length?` ${plist.length-L.length} product / pack type combination${plist.length-L.length>1?'s':''} with no values hidden.`:'';
+  const pcols=L=>L.flatMap(k=>ms.map(m=>`${klab(k)} | ${mlabel(m)} (Volume)`));
   if(o.rep==='sActive'){
     const X=parseFloat(o.xVol);if(!(X>=0))throw new Error('Enter the minimum volume (X).');
     const ok=v=>v>0&&v>=X;
     const items=[...A.entries()].filter(([b,u])=>ms.some(m=>ok(u[m]||0))).map(([b,u])=>({b,u,d:bdist(b)})).sort((a,c)=>byDist(a,c)||a.b.localeCompare(c.b));
-    const live=PM?liveOf(items,(x,m)=>ok(x.u[m]||0)):[];
+    const live=PM?liveOf(items,(x,m)=>ok(x.u[m]||0)):[],usePM=PM&&live.length>0,act=x=>ms.filter(m=>ok(x.u[m]||0));
     const what=`Active Outlets - Bizom IDs that billed at least ${X} volume in a calendar month, month-wise, ${span}. ${items.length} unique outlets. A month's volume is shown only where it meets ${X}.`;
-    if(PM&&live.length){
+    if(o.summ){ // distributor-wise summary instead of outlet-wise
+      const byD=new Map();items.forEach(x=>{let a=byD.get(x.d);if(!a){a=[];byD.set(x.d,a)}a.push(x)});
+      const ds=[...byD.keys()].sort((a,b)=>a.localeCompare(b)),Q=(L,m)=>L.filter(x=>ok(x.u[m]||0)),tv=L=>rnd(L.reduce((a,x)=>a+sumM(x.u,act(x)),0));let head,rows;
+      if(usePM){head=['Distributor Name',...ms.map(m=>mlabel(m)+' Active Outlets'),...pcols(live),'Active Outlets (unique)','Total Volume'];
+        rows=ds.map(d=>{const L=byD.get(d);return[d||'(Blank)',...ms.map(m=>Q(L,m).length),...live.flatMap(k=>ms.map(m=>rnd(Q(L,m).reduce((a,x)=>a+pv(x.b,m,k),0)))),L.length,tv(L)]})}
+      else{head=['Distributor Name',...ms.flatMap(m=>[mlabel(m)+' Active Outlets',mlabel(m)+' Volume']),'Active Outlets (unique)','Total Volume'];
+        rows=ds.map(d=>{const L=byD.get(d);return[d||'(Blank)',...ms.flatMap(m=>{const q=Q(L,m);return[q.length,rnd(q.reduce((a,x)=>a+x.u[m],0))]}),L.length,tv(L)]})}
+      return{head,rows,foot:[totN(rows,1,head.length-1)],note:`Active Outlets - distributor-wise summary, month-wise, ${span}. ${ds.length} distributors, ${items.length} unique outlets that billed at least ${X} volume in a calendar month. Active Outlets = outlets meeting the condition in that month; Volume = their volume in that month.`+(usePM?' Product-wise columns.'+hid(live):'')+idn}}
+    if(usePM){
       const n=ms.length*live.length,head=[...BH,...pcols(live),'Months Active','Total Volume'];
-      const rows=items.map(x=>{const act=ms.filter(m=>ok(x.u[m]||0));return[...binfo(x.b),...ms.flatMap(m=>live.map(p=>ok(x.u[m]||0)?rnd(pv(x.b,m,p)):'')),act.length,rnd(sumM(x.u,act))]});
-      const cnt=['Outlets',...bl,...ms.flatMap(m=>live.map((p,i)=>i?'':items.filter(x=>ok(x.u[m]||0)).length)),items.length+' unique',''];
+      const rows=items.map(x=>[...binfo(x.b),...live.flatMap(k=>ms.map(m=>ok(x.u[m]||0)?rnd(pv(x.b,m,k)):'')),act(x).length,rnd(sumM(x.u,act(x)))]);
+      const cnt=['Outlets',...bl,...live.flatMap((k,i)=>ms.map(m=>i?'':items.filter(x=>ok(x.u[m]||0)).length)),items.length+' unique',''];
       const tot=totN(rows,BH.length,n);tot.push('',rnd(rows.reduce((a,r)=>a+(+r[BH.length+n+1]||0),0)));
       return{head,rows,foot:[cnt,tot],note:what+' Product-wise columns.'+hid(live)+idn}}
     const head=[...BH,...lab,'Months Active'];
@@ -375,7 +388,7 @@ function buildNew(o){
     const last=x=>mlabel(ms.filter(m=>(x.u[m]||0)>0).pop());
     if(PM&&live.length){
       const n=ms.length*live.length,head=[...BH,...pcols(live),'Total Volume','Last Billed Month'];
-      const rows=items.map(x=>[...binfo(x.b),...ms.flatMap(m=>live.map(p=>rnd(pv(x.b,m,p)))),rnd(sumM(x.u,ms)),last(x)]);
+      const rows=items.map(x=>[...binfo(x.b),...live.flatMap(k=>ms.map(m=>rnd(pv(x.b,m,k)))),rnd(sumM(x.u,ms)),last(x)]);
       return{head,rows,foot:[totN(rows,BH.length,n+1)],note:what+' Product-wise columns.'+hid(live)+idn}}
     const head=[...BH,...lab,'Total Volume','Last Billed Month'];
     const rows=items.map(x=>[...binfo(x.b),...ms.map(m=>rnd(x.u[m]||0)),rnd(sumM(x.u,ms)),last(x)]);
@@ -389,8 +402,8 @@ function buildNew(o){
   const what=`Top ${N}${per?' per distributor':''} Outlets by Sales Volume, ${span}${month?' (month-wise)':''}. ${items.length} rows.`;
   const live=PM?liveOf(items,()=>true):[];
   if(PM&&live.length){
-    const head=['Rank',...BH,...(month?pcols(live):live.map(p=>`${pn(p)} (Volume)`)),'Total Volume'];
-    const rows=items.map(x=>[x.r,...binfo(x.b),...(month?ms.flatMap(m=>live.map(p=>rnd(pv(x.b,m,p)))):live.map(p=>rnd(ms.reduce((a,m)=>a+pv(x.b,m,p),0)))),rnd(x.t)]);
+    const head=['Rank',...BH,...(month?pcols(live):live.map(k=>`${klab(k)} (Volume)`)),'Total Volume'];
+    const rows=items.map(x=>[x.r,...binfo(x.b),...(month?live.flatMap(k=>ms.map(m=>rnd(pv(x.b,m,k)))):live.map(k=>rnd(ms.reduce((a,m)=>a+pv(x.b,m,k),0)))),rnd(x.t)]);
     return{head,rows,foot:[totN(rows,BH.length+1,(month?ms.length*live.length:live.length)+1)],note:what+' Product-wise columns.'+hid(live)+idn}}
   const head=['Rank',...BH,...(month?[...lab,'Total Volume']:['Volume ('+span+')'])];
   const rows=items.map(x=>[x.r,...binfo(x.b),...(month?[...ms.map(m=>rnd(x.u[m]||0)),rnd(x.t)]:[rnd(x.t)])]);
@@ -418,13 +431,15 @@ function bPerf(o){
   const toks=idToks(o);let head=[...lead,...tail],plNote='';
   if(PM){ // product-wise trend: Base avg, Comparison avg and growth % for each product (products with no volume in either period are hidden)
     const pv=(k,L,p)=>{const q=PP.get(k);return q?L.reduce((a,m)=>a+(((q[m]||{})[p])||0),0):0};
-    const plist=[...o.prods].sort((a,b)=>(a===''?1:0)-(b===''?1:0)||a.localeCompare(b));
+    // Sales: one group per Pack Type > Product (Viscosity Grade); Tertiary data has product only
+    const plist=sales?[...new Set([...PP.values()].flatMap(q=>Object.values(q).flatMap(w=>Object.keys(w))))].sort(kOrder):[...o.prods].sort((a,b)=>(a===''?1:0)-(b===''?1:0)||a.localeCompare(b));
+    const nmOf=p=>sales?klab(p):(p||'(Blank)');
     const live=plist.filter(p=>items.some(x=>pv(x.k,mb,p)!==0||pv(x.k,mc,p)!==0));
     const g=(b,c)=>b>0?(c>0?rnd((c-b)/b*100):-100):(c>0?'New':'');
-    live.forEach(p=>{const nm=p||'(Blank)';head.push(`${nm} Base Avg / Month`,`${nm} Comparison Avg / Month`,`${nm} Growth / Decline %`)});
+    live.forEach(p=>{const nm=nmOf(p);head.push(`${nm} Base Avg / Month`,`${nm} Comparison Avg / Month`,`${nm} Growth / Decline %`)});
     items.forEach((x,i)=>live.forEach(p=>{const b=pv(x.k,mb,p)/mb.length,c=pv(x.k,mc,p)/mc.length;rows[i].push(rnd(b),rnd(c),g(b,c))}));
     live.forEach(p=>{let b=0,c=0;items.forEach(x=>{b+=pv(x.k,mb,p)/mb.length;c+=pv(x.k,mc,p)/mc.length});foot[0].push(rnd(b),rnd(c),g(b,c))});
-    plNote=' Product-wise columns.'+(plist.length>live.length?` ${plist.length-live.length} product${plist.length-live.length>1?'s':''} with no values hidden.`:'')}
+    plNote=' Product-wise columns.'+(plist.length>live.length?` ${plist.length-live.length} ${sales?'product / pack type combination':'product'}${plist.length-live.length>1?'s':''} with no values hidden.`:'')}
   const note=`Performance Benchmarking - ${sales?'Sales':'Tertiary (scans)'} volume, ${byBiz?'Bizom ID-wise':'Share ID-wise'}. Base ${spanOf(mb[0],mb[mb.length-1])} (${mb.length} month${mb.length>1?'s':''}) vs Comparison ${spanOf(mc[0],mc[mc.length-1])} (${mc.length} month${mc.length>1?'s':''}); growth/decline % is on monthly average volume. `+
     `${rows.length} rows (Growing ${cnt.Growing||0}, Declining ${cnt.Declining||0}, Stable ${cnt.Stable||0}, New ${cnt.New||0}, Lost ${cnt.Lost||0} in the full result).`+plNote+
     (!sales&&byBiz&&unm?` ${unm} workshop code${unm>1?'s':''} with no Linked Bizom ${unm>1?'are':'is'} left out.`:'')+idNote(toks,A);
@@ -591,13 +606,13 @@ function ui(){const r=$('rep').value,cur=$('view').value,v=VIEWS[r]||['month'],d
   $('dayBox').classList.toggle('hide',!day);$('monBox').classList.toggle('hide',day||r==='perf');$('calcStd').classList.toggle('hide',pm||nw);$('calcPrd').classList.toggle('hide',!pm||nw);
   $('view').innerHTML=v.map(x=>`<option value="${x}">${x==='month'?'Month-wise':'Period total'}</option>`).join('');
   $('view').value=v.includes(cur)?cur:v[0];$('view').disabled=v.length===1;$('topOpt').classList.toggle('hide',r!=='top'&&r!=='sTop');$('rankBox').classList.toggle('hide',r==='sTop');
-  $('rawBox').classList.toggle('hide',r!=='active');const sm=r==='active'||r==='active5';$('sumBox').classList.toggle('hide',!sm);if(!sm)$('summ').checked=false;if($('summ').checked)$('raw').checked=false;$('raw').disabled=$('summ').checked;
+  $('rawBox').classList.toggle('hide',r!=='active');const sm=r==='active'||r==='active5'||r==='sActive';$('sumBox').classList.toggle('hide',!sm);if(!sm)$('summ').checked=false;if($('summ').checked)$('raw').checked=false;$('raw').disabled=$('summ').checked;
   $('xOpt').classList.toggle('hide',r!=='sActive'&&r!=='sInactive');$('xVolBox').classList.toggle('hide',r!=='sActive');$('xMonBox').classList.toggle('hide',r!=='sInactive');
   $('aOpt').classList.toggle('hide',r!=='perf');if(r==='perf'){const sa=$('pdt').value==='s';if(sa)$('plvl').value='b';$('plvl').disabled=sa}
   $('shOpt').classList.toggle('hide',r!=='shift');
   if(r==='shift'){const ms=$('from').value&&$('to').value&&$('from').value<=$('to').value?mrange($('from').value,$('to').value):[],sp=$('spl'),c=sp.value,o=ms.slice(1);
-    sp.innerHTML=o.map(m=>`<option value="${m}">${mlabel(m)}</option>`).join('');sp.value=o.includes(c)?c:(ms.length>1?ms[Math.ceil(ms.length/2)]:'')}
-  $('rdesc').textContent=RDESC[r]||''}
+    sp.innerHTML=o.map(m=>`<option value="${m}">${mlabel(m)}</option>`).join('');sp.value=o.includes(c)?c:(ms.length>1?ms[Math.ceil(ms.length/2)]:'');mpLabel('spl')}
+  $('sumTx').textContent=r==='sActive'?'outlet-wise':'user-wise';$('rdesc').textContent=RDESC[r]||''}
 $('rtype').onchange=()=>{fillRep();ui()};$('cat').onchange=()=>{fillRep();ui()};
 $('rep').onchange=ui;$('layout').onchange=ui;$('summ').onchange=ui;$('pdt').onchange=ui;$('from').onchange=ui;$('to').onchange=ui;MPIDS.forEach(mpInit);fillRep();ui();
 $('go').onclick=()=>{try{
