@@ -21,7 +21,7 @@ button:disabled{opacity:.4;cursor:default}
 #st,#note{color:var(--mut);margin:8px 0}
 .w{overflow:auto;max-height:62vh;border:1px solid var(--bd);border-radius:6px}
 table{border-collapse:collapse;width:100%}th,td{padding:5px 9px;border-bottom:1px solid var(--bd);white-space:nowrap;text-align:left;max-width:300px;overflow:hidden;text-overflow:ellipsis}
-th{position:sticky;top:0;background:var(--hd)}td.n{text-align:right}tr.f td{font-weight:700;background:var(--hd)}
+thead{position:sticky;top:0;z-index:2}th{background:var(--hd)}th.hg{text-align:center;border-left:1px solid var(--bd);border-right:1px solid var(--bd)}td.n{text-align:right}tr.f td{font-weight:700;background:var(--hd)}
 .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px;align-items:start}.g1{margin-bottom:12px}#calcStd{padding-top:0}
 @media(max-width:300px){.g2{grid-template-columns:1fr}}
 .hide{display:none!important}
@@ -340,7 +340,7 @@ const byDist=(a,b)=>String(a.d).localeCompare(String(b.d));
 
 // product-wise columns for Sales data are keyed by Pack Type > Product > Viscosity Grade (joined with \u0001); tertiary data uses the product name only
 const kSplit=k=>{const a=String(k).split('\u0001');return a.length===3?{pt:a[0],pr:a[1],vis:a[2]}:{pt:'',pr:String(k),vis:''}};
-const klab=k=>{const a=kSplit(k);return `${a.pt||'(No pack type)'} | ${a.pr||'(Blank)'}${a.vis?' ('+a.vis+')':''}`};
+const kpath=k=>{const a=kSplit(k);return[a.pt||'(No pack type)',a.pr||'(Blank)',a.vis||'(No viscosity)']}; // header levels: Pack Type > Product > Viscosity Grade
 const kOrder=(a,b)=>{const x=kSplit(a),y=kSplit(b);return (x.pt===''?1:0)-(y.pt===''?1:0)||x.pt.localeCompare(y.pt)||x.pr.localeCompare(y.pr)||x.vis.localeCompare(y.vis)};
 function buildNew(o){
   if(o.rep==='perf')return bPerf(o);if(o.rep==='soto')return bSoto(o);if(o.rep==='shift')return bShift(o);
@@ -353,7 +353,7 @@ function buildNew(o){
   const pv=(b,m,k)=>(((PP&&PP.get(b))||{})[m]||{})[k]||0; // volume of column-key k, Bizom b, month m
   const liveOf=(items,show)=>plist.filter(k=>items.some(x=>ms.some(m=>show(x,m)&&pv(x.b,m,k)!==0))); // columns with no values are hidden
   const hid=L=>PM&&plist.length>L.length?` ${plist.length-L.length} product / pack type combination${plist.length-L.length>1?'s':''} with no values hidden.`:'';
-  const pcols=L=>L.flatMap(k=>ms.map(m=>`${klab(k)} | ${mlabel(m)} (Volume)`));
+  const pcols=L=>L.flatMap(k=>ms.map(m=>[...kpath(k),mlabel(m)])); // a header cell can be a path [Pack Type, Product, Viscosity, Month] = grouped (merged) header
   if(o.rep==='sActive'){
     const X=parseFloat(o.xVol);if(!(X>=0))throw new Error('Enter the minimum volume (X).');
     const ok=v=>v>0&&v>=X;
@@ -402,7 +402,7 @@ function buildNew(o){
   const what=`Top ${N}${per?' per distributor':''} Outlets by Sales Volume, ${span}${month?' (month-wise)':''}. ${items.length} rows.`;
   const live=PM?liveOf(items,()=>true):[];
   if(PM&&live.length){
-    const head=['Rank',...BH,...(month?pcols(live):live.map(k=>`${klab(k)} (Volume)`)),'Total Volume'];
+    const head=['Rank',...BH,...(month?pcols(live):live.map(k=>kpath(k))),'Total Volume'];
     const rows=items.map(x=>[x.r,...binfo(x.b),...(month?live.flatMap(k=>ms.map(m=>rnd(pv(x.b,m,k)))):live.map(k=>rnd(ms.reduce((a,m)=>a+pv(x.b,m,k),0)))),rnd(x.t)]);
     return{head,rows,foot:[totN(rows,BH.length+1,(month?ms.length*live.length:live.length)+1)],note:what+' Product-wise columns.'+hid(live)+idn}}
   const head=['Rank',...BH,...(month?[...lab,'Total Volume']:['Volume ('+span+')'])];
@@ -433,10 +433,9 @@ function bPerf(o){
     const pv=(k,L,p)=>{const q=PP.get(k);return q?L.reduce((a,m)=>a+(((q[m]||{})[p])||0),0):0};
     // Sales: one group per Pack Type > Product (Viscosity Grade); Tertiary data has product only
     const plist=sales?[...new Set([...PP.values()].flatMap(q=>Object.values(q).flatMap(w=>Object.keys(w))))].sort(kOrder):[...o.prods].sort((a,b)=>(a===''?1:0)-(b===''?1:0)||a.localeCompare(b));
-    const nmOf=p=>sales?klab(p):(p||'(Blank)');
     const live=plist.filter(p=>items.some(x=>pv(x.k,mb,p)!==0||pv(x.k,mc,p)!==0));
     const g=(b,c)=>b>0?(c>0?rnd((c-b)/b*100):-100):(c>0?'New':'');
-    live.forEach(p=>{const nm=nmOf(p);head.push(`${nm} Base Avg / Month`,`${nm} Comparison Avg / Month`,`${nm} Growth / Decline %`)});
+    live.forEach(p=>{const pa=sales?kpath(p):[p||'(Blank)'];head.push([...pa,'Base Avg / Month'],[...pa,'Comparison Avg / Month'],[...pa,'Growth / Decline %'])});
     items.forEach((x,i)=>live.forEach(p=>{const b=pv(x.k,mb,p)/mb.length,c=pv(x.k,mc,p)/mc.length;rows[i].push(rnd(b),rnd(c),g(b,c))}));
     live.forEach(p=>{let b=0,c=0;items.forEach(x=>{b+=pv(x.k,mb,p)/mb.length;c+=pv(x.k,mc,p)/mc.length});foot[0].push(rnd(b),rnd(c),g(b,c))});
     plNote=' Product-wise columns.'+(plist.length>live.length?` ${plist.length-live.length} ${sales?'product / pack type combination':'product'}${plist.length-live.length>1?'s':''} with no values hidden.`:'')}
@@ -615,6 +614,16 @@ function ui(){const r=$('rep').value,cur=$('view').value,v=VIEWS[r]||['month'],d
   $('sumTx').textContent=r==='sActive'?'outlet-wise':'user-wise';$('rdesc').textContent=RDESC[r]||''}
 $('rtype').onchange=()=>{fillRep();ui()};$('cat').onchange=()=>{fillRep();ui()};
 $('rep').onchange=ui;$('layout').onchange=ui;$('summ').onchange=ui;$('pdt').onchange=ui;$('from').onchange=ui;$('to').onchange=ui;MPIDS.forEach(mpInit);fillRep();ui();
+// header cells may be a path array (e.g. [Pack Type, Product, Viscosity, Month]); equal parents are merged, plain text cells span all header rows
+function headLayout(head){
+  const depth=Math.max(1,...head.map(h=>Array.isArray(h)?h.length:1)),cells=[];
+  for(let i=0;i<head.length;i++){const h=head[i];
+    if(!Array.isArray(h)){cells.push({r:0,c:i,rs:depth,cs:1,t:h});continue}
+    for(let lv=0;lv<depth;lv++){const key=a=>a.slice(0,lv+1).join('\u0001');
+      if(lv<depth-1&&i>0&&Array.isArray(head[i-1])&&key(head[i-1])===key(h))continue;
+      let cs=1;if(lv<depth-1)while(i+cs<head.length&&Array.isArray(head[i+cs])&&key(head[i+cs])===key(h))cs++;
+      cells.push({r:lv,c:i,rs:1,cs,t:h[lv]})}}
+  return{depth,cells}}
 $('go').onclick=()=>{try{
   const clampD=(v)=>v<D.minD?D.minD:v>D.maxD?D.maxD:v,dF=$("dFrom").value&&clampD($('dFrom').value),dT=$("dTo").value&&clampD($('dTo').value);
   OUT=build({rep:$('rep').value,from:$('from').value,to:$('to').value,dFrom:dF,dTo:dT,layout:$('layout').value,calc1:$('calc1').value,view:$('view').value,calc:{s:$('cS').checked,v:$('cV').checked},
@@ -622,11 +631,14 @@ $('go').onclick=()=>{try{
     xVol:$('xVol').value,xMon:$('xMon').value,pdt:$('pdt').value,plvl:$('plvl').value,bF:$('bF').value,bT:$('bT').value,cF:$('cF').value,cT:$('cT').value,pshow:$('pshow').value,spl:$('spl').value});
   const{head,rows,foot}=OUT,LIM=1000,cell=v=>`<td${typeof v==='number'?' class="n"':''}>${esc(v)}</td>`;
   $('note').textContent=OUT.note+(rows.length>LIM?` Showing first ${LIM}; Excel has all.`:'');
-  $('t').innerHTML='<tr>'+head.map(h=>`<th>${esc(h)}</th>`).join('')+'</tr>'+
+  const HL=headLayout(head);
+  $('t').innerHTML='<thead>'+Array.from({length:HL.depth},(_,r)=>'<tr>'+HL.cells.filter(c=>c.r===r).map(c=>`<th${c.rs>1?` rowspan="${c.rs}"`:''}${c.cs>1?` colspan="${c.cs}" class="hg"`:''}>${esc(c.t)}</th>`).join('')+'</tr>').join('')+'</thead>'+
     rows.slice(0,LIM).map(r=>'<tr>'+r.map(cell).join('')+'</tr>').join('')+foot.map(f=>'<tr class="f">'+f.map(cell).join('')+'</tr>').join('');
   $('dl').disabled=false}catch(e){$('note').textContent=e.message}};
 $('dl').onclick=()=>{if(!OUT)return;
-  const ws=XLSX.utils.aoa_to_sheet([OUT.head,...OUT.rows,...OUT.foot]);
+  const HL=headLayout(OUT.head),hdr=Array.from({length:HL.depth},()=>Array(OUT.head.length).fill('')),mg=[];
+  HL.cells.forEach(c=>{hdr[c.r][c.c]=c.t;if(c.rs>1||c.cs>1)mg.push({s:{r:c.r,c:c.c},e:{r:c.r+c.rs-1,c:c.c+c.cs-1}})});
+  const ws=XLSX.utils.aoa_to_sheet([...hdr,...OUT.rows,...OUT.foot]);if(mg.length)ws['!merges']=mg;
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Report');
   XLSX.writeFile(wb,`${$('rep').value}_report.xlsx`)};
 auto();
