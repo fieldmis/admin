@@ -12,8 +12,7 @@
     "scans_2026_11.csv"
   ],
   "sales": [
-    "sales_2026_HY1.csv",
-    "sales_2026_Q3.csv",
+    "sales_2026_Q1-Q3.csv",
     "sales_2026_Q4.csv"
   ]
 }
