@@ -1638,7 +1638,7 @@ function BootLoader() {
 }
 /* ============================================================
    6. REPORTS — one accordion, one section open at a time:
-      Workshop Search · Workshop Lookup · Workshop Download · Performance Dashboard · Tertiary Reports
+      Workshop Search · Workshop Lookup · Workshop Download · Performance Dashboard · Transaction Reports
    The three Workshop functions are native panels (they inherit this app's theme).
    SheetJS + PapaParse load from cdnjs the first time a panel needs them.
    NOTE: never use `new Map()` in this file (lucide's "Map" icon shadows it).
@@ -1888,9 +1888,9 @@ function RpDownload() {
         rh('button', { onClick: () => dl(-1), style: Object.assign(rpBtn(true), { marginTop: 12 }) }, 'Download Workshop List (all ' + items.length + ' DBs)'),
         rpNote(msg));
 }
-/* ---- 4. Tertiary Reports (the tertiary app, same theme, shown inline) ---- */
+/* ---- 4. Transaction Reports (the tertiary app, same theme, shown inline) ---- */
 function RpTertiary({ full }) {
-    return rh('iframe', { src: 'reports/tertiary/index.html', title: 'Tertiary Reports', style: { width: '100%', height: full ? '100%' : 'max(480px, calc(100dvh - 270px))', flex: full ? '1 1 auto' : undefined, minHeight: 0, border: 0, borderRadius: full ? 0 : 10, background: '#F1EEEA', display: 'block' } });
+    return rh('iframe', { src: 'reports/tertiary/index.html', title: 'Transaction Reports', style: { width: '100%', height: full ? '100%' : 'max(480px, calc(100dvh - 270px))', flex: full ? '1 1 auto' : undefined, minHeight: 0, border: 0, borderRadius: full ? 0 : 10, background: '#F1EEEA', display: 'block' } });
 }
 function RpPerformance() {
     // The KPI dashboard from the reporting app (reports/performance). It draws no background, so the card behind it stays the admin app's own.
@@ -1907,10 +1907,10 @@ const RP_SECTIONS = [
     { key: 'lookup', title: 'Workshop Lookup', icon: FileSpreadsheet, panel: RpLookup },
     { key: 'download', title: 'Workshop Download', icon: Download, panel: RpDownload },
     { key: 'performance', title: 'Performance Dashboard', icon: Radar, panel: RpPerformance },
-    { key: 'tertiary', title: 'Tertiary Reports', icon: BarChart3, panel: RpTertiary },
+    { key: 'tertiary', title: 'Transaction Reports', icon: BarChart3, panel: RpTertiary },
 ];
 function ReportsScreen() {
-    // Accordion: one function open at a time. Tertiary Reports opens full-page: the other cards slide up and away,
+    // Accordion: one function open at a time. Transaction Reports opens full-page: the other cards slide up and away,
     // and the card fills the space between the top bar and the bottom navigation.
     const [open, setOpen] = useState(null);
     const [full, setFull] = useState(false);
