@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mechanic Activity Reports</title>
+<title>Transaction Reports</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
@@ -46,7 +46,7 @@ body.noscroll{overflow:hidden}
 .mpg button{margin:0;padding:14px 0;background:transparent;color:var(--fg);font-weight:500;border-radius:6px;font-size:15px}
 .mpg button.on{background:#0d6efd;color:#fff}.mpg button:disabled,.mph button:disabled{opacity:.3}
 </style></head><body>
-<h1>Mechanic Activity Reports</h1>
+<h1>Transaction Reports</h1>
 <div id="st">Loading data...</div>
 <details id="manual" class="hide" style="margin-bottom:12px"><summary>Choose files manually</summary>
 <div class="g"><div><label class="l">Scan CSVs (select all quarter files)</label><input type="file" id="fScans" multiple accept=".csv"></div>
@@ -60,7 +60,7 @@ body.noscroll{overflow:hidden}
 </div>
 <div class="g2">
  <div><label class="l">Report</label><select id="rep"></select><div id="rdesc" style="color:var(--mut);font-size:12px;margin-top:3px"></div></div>
- <div><label class="l">Search Workshop Code / Bizom ID</label><textarea id="ids" rows="2" placeholder="e.g. 9D0BA67B, 265747 (comma separated)"></textarea></div>
+ <div><label class="l">Share ID/ Bizom ID</label><textarea id="ids" rows="1" placeholder="e.g. 9D0BA67B, 265747 (comma separated)"></textarea></div>
 </div>
 <div class="g2">
  <div id="monBox" style="display:contents">
