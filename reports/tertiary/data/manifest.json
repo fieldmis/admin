@@ -2,8 +2,7 @@
   "master": "masterdata.csv",
   "scans": [
     "scans_2025.csv",
-    "scans_2026_Q1.csv",
-    "scans_2026_Q2.csv",
+    "scans_2026_H1.csv",
     "scans_2026_Q3.csv",
     "scans_2026_10.csv",
     "scans_2026_11.csv"
