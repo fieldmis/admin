@@ -6,7 +6,10 @@
       "data": "scans",
       "level": "shareId",
       "eligible": {
-        "products": ["HX8", "SUV"],
+        "products": [
+          "HX8",
+          "SUV"
+        ],
         "CompanyCategory": [
           "HDEO   Commercial Vehicle",
           "HDEO-Commercial Vehicle",
@@ -16,9 +19,184 @@
         ]
       },
       "measure": "scans",
-      "window": { "eachMonth": { "fromDay": 16, "toDay": "end" } },
-      "qualifier": { "minScans": 5 },
-      "output": { "show": "qualifierCount", "by": "month" }
+      "window": {
+        "eachMonth": {
+          "fromDay": 16,
+          "toDay": "end"
+        }
+      },
+      "qualifier": {
+        "minScans": 5
+      },
+      "output": {
+        "show": "qualifierCount",
+        "by": "month"
+      }
+    },
+    {
+      "id": "sha-mco",
+      "name": "SHA-MCO",
+      "data": "scans",
+      "level": "shareId",
+      "measure": "scans",
+      "eligible": {
+        "products": [
+          "AX5"
+        ],
+        "CompanyCategory": [
+          "MCO"
+        ]
+      },
+      "focus": {
+        "products": [
+          "AX6",
+          "AX7",
+          "AX7-B",
+          "FuelSave"
+        ]
+      },
+      "multiplier": {
+        "AX7-B": 2
+      },
+      "tiers": [
+        {
+          "name": "Tier-1",
+          "minTotal": 30,
+          "minFocus": 5
+        },
+        {
+          "name": "Tier-2",
+          "minTotal": 30,
+          "minFocus": 15
+        },
+        {
+          "name": "Tier-3",
+          "minTotal": 40,
+          "minFocus": 20
+        },
+        {
+          "name": "Tier-4",
+          "minTotal": 50,
+          "minFocus": 30
+        }
+      ]
+    },
+    {
+      "id": "sha-pcmo",
+      "name": "SHA-PCMO",
+      "data": "scans",
+      "level": "shareId",
+      "measure": "scans",
+      "eligible": {
+        "products": [
+          "HX6",
+          "HX7",
+          "Taxi"
+        ],
+        "CompanyCategory": [
+          "HDEO   Commercial Vehicle",
+          "HDEO-Commercial Vehicle",
+          "HDEO   Tractor",
+          "HDEO-Tractor",
+          "PCMO"
+        ]
+      },
+      "focus": {
+        "products": [
+          "HX8",
+          "SUV",
+          "ECO",
+          "Helix Ultra ECT",
+          "Spirax S4"
+        ]
+      },
+      "packs": {
+        "Spirax S4": [
+          2.5
+        ]
+      },
+      "tiers": [
+        {
+          "name": "Tier-1",
+          "minTotal": 6,
+          "minFocus": 3
+        },
+        {
+          "name": "Tier-2",
+          "minTotal": 11,
+          "minFocus": 5
+        },
+        {
+          "name": "Tier-3",
+          "minTotal": 17,
+          "minFocus": 8
+        },
+        {
+          "name": "Tier-4",
+          "minTotal": 23,
+          "minFocus": 12
+        }
+      ]
+    },
+    {
+      "id": "sha-cvo",
+      "name": "SHA-CVO",
+      "data": "scans",
+      "level": "shareId",
+      "measure": "volume",
+      "eligible": {
+        "products": [
+          "R1 Multi",
+          "R2",
+          "R2 Extra",
+          "R3X",
+          "R4",
+          "PickUp",
+          "UTTO"
+        ],
+        "CompanyCategory": [
+          "HDEO   Commercial Vehicle",
+          "HDEO-Commercial Vehicle",
+          "HDEO   Tractor",
+          "HDEO-Tractor",
+          "PCMO"
+        ]
+      },
+      "focus": {
+        "products": [
+          "R4 Plus",
+          "PickUp-Multi",
+          "Spirax S2",
+          "EO Plus",
+          "Gadus",
+          "Gadus S2",
+          "R4 L",
+          "R5 LE",
+          "LD3"
+        ]
+      },
+      "tiers": [
+        {
+          "name": "Tier-1",
+          "minTotal": 30,
+          "minFocus": 15
+        },
+        {
+          "name": "Tier-2",
+          "minTotal": 45,
+          "minFocus": 25
+        },
+        {
+          "name": "Tier-3",
+          "minTotal": 65,
+          "minFocus": 35
+        },
+        {
+          "name": "Tier-4",
+          "minTotal": 85,
+          "minFocus": 50
+        }
+      ]
     }
   ]
 }
