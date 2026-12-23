@@ -249,7 +249,38 @@ function build0(o){ // o:{rep,from,to (YYYY-MM) | dFrom,dTo (YYYY-MM-DD),view,la
     if(miss.length)idn=` No data for ${miss.length} of ${toks.length} searched IDs: ${miss.slice(0,15).join(', ')}${miss.length>15?' ...':''}.`}
   return{head,rows,foot,note:note+idn}}
 // Separate columns: hide every column group whose values are all 0 or empty in the result
+// ===== SCHEMES (rules come from data/schemes.json) =====
+const SCH=new Map();
+function schCheck(s){ // reject rules this code cannot apply, rather than silently ignoring them
+  const only=(o,k,w)=>{const x=Object.keys(o||{}).filter(n=>!k.includes(n));if(x.length)throw new Error('Unsupported '+w+': '+x.join(', '))};
+  only(s,['id','name','data','level','eligible','measure','window','qualifier','output','start','end'],'setting');
+  only(s.eligible,['products','CompanyCategory'],'eligibility rule');only(s.window,['eachMonth'],'window');only(s.qualifier,['minScans'],'qualifier');
+  if((s.data||'scans')!=='scans'||(s.measure||'scans')!=='scans'||(s.level||'shareId')!=='shareId')throw new Error('Only scan counts by Share Code are supported.');
+  if(!(s.qualifier&&s.qualifier.minScans>0))throw new Error('qualifier.minScans is required.')}
+function buildScheme(o){
+  const s=SCH.get(o.rep.slice(4));schCheck(s);const ms=perOK(o),e=s.eligible||{},w=(s.window||{}).eachMonth||{},min=s.qualifier.minScans;
+  const set=a=>a&&a.length?new Set(a.map(x=>cl(x).toUpperCase())):null,P=set(e.products),C=set(e.CompanyCategory);
+  const lo=w.fromDay||1,hi=!w.toDay||w.toDay==='end'?31:w.toDay,toks=idToks(o),ids=codeSet(o),A=new Map();
+  for(const x of D.rec.values()){const day=+x.d.slice(8);
+    if(!ms.includes(x.m)||day<lo||day>hi||(s.start&&x.d<s.start)||(s.end&&x.d>s.end)||(P&&!P.has(x.pr.toUpperCase()))||(ids&&!ids.has(x.c)))continue;
+    if(C&&!C.has(((D.master.get(x.c)||{}).cat||'').toUpperCase()))continue;
+    if(o.dists&&o.dists.size&&!o.dists.has(eff(x.c)))continue;
+    let u=A.get(x.c);if(!u){u={};A.set(x.c,u)}u[x.m]=(u[x.m]||0)+x.s}
+  const Q=[...A].filter(([,u])=>ms.some(m=>u[m]>=min)).sort((a,b)=>eff(a[0]).localeCompare(eff(b[0]))||a[0].localeCompare(b[0]));
+  const cnt=L=>ms.map(m=>L.filter(([,u])=>u[m]>=min).length),lab=ms.map(mlabel);
+  const note=`${s.name}: ${min}+ scans, day ${lo} to ${w.toDay||'end'} of each month. ${Q.length} unique qualifiers.`;
+  if(o.summ){const g=new Map();Q.forEach(q=>{const d=eff(q[0]);if(!g.has(d))g.set(d,[]);g.get(d).push(q)});
+    return{head:['Distributor Name',...lab.map(l=>l+' Qualifiers')],rows:[...g].map(([d,L])=>[d,...cnt(L)]),foot:[['Total',...cnt(Q)]],note}}
+  return{head:[...IH,...lab.map(l=>l+' Scans')],rows:Q.map(([c,u])=>[...info(c),...ms.map(m=>u[m]||0)]),
+    foot:[['Qualifiers',...Array(IH.length-1).fill(''),...cnt(Q)]],note:note+' Month columns show eligible scans.'}}
+async function loadSchemes(){
+  try{const r=await fetch('data/schemes.json',{cache:'no-cache'});if(!r.ok)throw new Error('file not found');
+    for(const x of (await r.json()).schemes){if(!x.id||SCH.has(x.id))throw new Error('each scheme needs a unique id');SCH.set(x.id,x);
+      REPS.tert.push(['sch:'+x.id,'Scheme: '+String(x.name||x.id).replace(/[<>&"]/g,' ')])}
+    fillRep();ui()}
+  catch(e){st('Could not load schemes.json: '+e.message)}}
 function build(o){
+  if(o.rep.startsWith('sch:'))return buildScheme(o);
   if(NEWREP.includes(o.rep))return buildNew(o);
   const r=build0(o);
   if(!(o.bd||[]).some(d=>d==='seg'||d==='pr'))return r;
@@ -624,7 +655,8 @@ function ui(){const r=$('rep').value,cur=$('view').value,v=VIEWS[r]||['month'],d
   $('dayBox').classList.toggle('hide',!day);$('monBox').classList.toggle('hide',day||r==='perf');$('calcStd').classList.toggle('hide',pm||nw);$('calcPrd').classList.toggle('hide',!pm||nw);
   $('view').innerHTML=v.map(x=>`<option value="${x}">${x==='month'?'Month-wise':'Period total'}</option>`).join('');
   $('view').value=v.includes(cur)?cur:v[0];$('view').disabled=v.length===1;$('topOpt').classList.toggle('hide',r!=='top'&&r!=='sTop');$('rankBox').classList.toggle('hide',r==='sTop');
-  $('rawBox').classList.toggle('hide',r!=='active');const sm=r==='active'||r==='active5'||r==='sActive'||r==='soto';$('sumBox').classList.toggle('hide',!sm);if(!sm)$('summ').checked=false;if($('summ').checked)$('raw').checked=false;$('raw').disabled=$('summ').checked;
+  const sc=r.startsWith('sch:');if(sc){$('calcStd').classList.add('hide');$('calcPrd').classList.add('hide');F.seg.avail(false);F.prod.avail(false)}
+  $('rawBox').classList.toggle('hide',r!=='active');const sm=sc||r==='active'||r==='active5'||r==='sActive'||r==='soto';$('sumBox').classList.toggle('hide',!sm);if(!sm)$('summ').checked=false;if($('summ').checked)$('raw').checked=false;$('raw').disabled=$('summ').checked;
   $('xOpt').classList.toggle('hide',r!=='sActive'&&r!=='sInactive');$('xVolBox').classList.toggle('hide',r!=='sActive');$('xMonBox').classList.toggle('hide',r!=='sInactive');
   $('aOpt').classList.toggle('hide',r!=='perf');if(r==='perf'){const sa=$('pdt').value==='s';if(sa)$('plvl').value='b';$('plvl').disabled=sa}
   $('shOpt').classList.toggle('hide',r!=='shift');
@@ -659,8 +691,8 @@ $('dl').onclick=()=>{if(!OUT)return;
   HL.cells.forEach(c=>{hdr[c.r][c.c]=c.t;if(c.rs>1||c.cs>1)mg.push({s:{r:c.r,c:c.c},e:{r:c.r+c.rs-1,c:c.c+c.cs-1}})});
   const ws=XLSX.utils.aoa_to_sheet([...hdr,...OUT.rows,...OUT.foot]);if(mg.length)ws['!merges']=mg;
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Report');
-  XLSX.writeFile(wb,`${$('rep').value}_report.xlsx`)};
-auto();
+  XLSX.writeFile(wb,`${$('rep').value.replace(/[^\w-]+/g,'_')}_report.xlsx`)};
+auto().then(loadSchemes);
 </script><script>
 /* When shown inside the Admin app, pass horizontal swipes up so the tab can change (touches in an iframe never reach the parent). */
 (function(){if(window.parent===window)return;var x0,y0,ok=false;
