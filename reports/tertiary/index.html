@@ -253,12 +253,15 @@ function build0(o){ // o:{rep,from,to (YYYY-MM) | dFrom,dTo (YYYY-MM-DD),view,la
 const SCH=new Map();
 function schCheck(s){ // reject rules this code cannot apply, rather than silently ignoring them
   const only=(o,k,w)=>{const x=Object.keys(o||{}).filter(n=>!k.includes(n));if(x.length)throw new Error('Unsupported '+w+': '+x.join(', '))};
-  only(s,['id','name','data','level','eligible','measure','window','qualifier','output','start','end'],'setting');
+  only(s,['id','name','data','level','eligible','measure','window','qualifier','output','start','end','focus','tiers','multiplier','packs'],'setting');
   only(s.eligible,['products','CompanyCategory'],'eligibility rule');only(s.window,['eachMonth'],'window');only(s.qualifier,['minScans'],'qualifier');
-  if((s.data||'scans')!=='scans'||(s.measure||'scans')!=='scans'||(s.level||'shareId')!=='shareId')throw new Error('Only scan counts by Share Code are supported.');
+  if((s.data||'scans')!=='scans'||!['scans','volume'].includes(s.measure||'scans')||(s.level||'shareId')!=='shareId')throw new Error('Only scan data by Share Code is supported.');
+  only(s.focus,['products'],'focus rule');
+  if(s.tiers){if(!s.tiers.length||!s.tiers.every(t=>t.name&&t.minTotal>0&&t.minFocus>=0))throw new Error('each tier needs name, minTotal and minFocus.');return}
+  if((s.measure||'scans')!=='scans'||s.focus||s.multiplier||s.packs)throw new Error('volume, focus, multiplier and packs need tiers.');
   if(!(s.qualifier&&s.qualifier.minScans>0))throw new Error('qualifier.minScans is required.')}
 function buildScheme(o){
-  const s=SCH.get(o.rep.slice(4));schCheck(s);const ms=perOK(o),e=s.eligible||{},w=(s.window||{}).eachMonth||{},min=s.qualifier.minScans;
+  const s=SCH.get(o.rep.slice(4));schCheck(s);if(s.tiers)return buildTiers(o,s);const ms=perOK(o),e=s.eligible||{},w=(s.window||{}).eachMonth||{},min=s.qualifier.minScans;
   const set=a=>a&&a.length?new Set(a.map(x=>cl(x).toUpperCase())):null,P=set(e.products),C=set(e.CompanyCategory);
   const lo=w.fromDay||1,hi=!w.toDay||w.toDay==='end'?31:w.toDay,toks=idToks(o),ids=codeSet(o),A=new Map();
   for(const x of D.rec.values()){const day=+x.d.slice(8);
@@ -273,6 +276,26 @@ function buildScheme(o){
     return{head:['Distributor Name',...lab.map(l=>l+' Qualifiers')],rows:[...g].map(([d,L])=>[d,...cnt(L)]),foot:[['Total',...cnt(Q)]],note}}
   return{head:[...IH,...lab.map(l=>l+' Scans')],rows:Q.map(([c,u])=>[...info(c),...ms.map(m=>u[m]||0)]),
     foot:[['Qualifiers',...Array(IH.length-1).fill(''),...cnt(Q)]],note:note+' Month columns show eligible scans.'}}
+function buildTiers(o,s){ // highest tier reached per workshop per calendar month; tiers are listed lowest first in the JSON
+  const ms=perOK(o),e=s.eligible||{},up=x=>cl(x).toUpperCase(),vol=s.measure==='volume',unit=vol?'Ltr':'Scans';
+  const F1=new Set(((s.focus||{}).products||[]).map(up)),P=new Set([...(e.products||[]).map(up),...F1]),C=new Set((e.CompanyCategory||[]).map(up));
+  const byUp=m=>new Map(Object.entries(m||{}).map(([k,v])=>[up(k),v])),X=byUp(s.multiplier),K=byUp(s.packs),ids=codeSet(o),A=new Map();
+  for(const x of D.rec.values()){const p=x.pr.toUpperCase();
+    if(!ms.includes(x.m)||(s.start&&x.d<s.start)||(s.end&&x.d>s.end)||!P.has(p)||(K.has(p)&&!K.get(p).includes(+x.pk))||(ids&&!ids.has(x.c)))continue;
+    if(C.size&&!C.has(((D.master.get(x.c)||{}).cat||'').toUpperCase()))continue;
+    if(o.dists&&o.dists.size&&!o.dists.has(eff(x.c)))continue;
+    let u=A.get(x.c);if(!u){u={};A.set(x.c,u)}const t=u[x.m]||(u[x.m]={t:0,f:0}),n=vol?x.v:x.s*(X.get(p)||1);
+    t.t+=n;if(F1.has(p))t.f+=n}
+  const r2=n=>Math.round(n*100)/100,T1=s.tiers;
+  const tier=t=>{let n='';if(t)for(const k of T1)if(r2(t.t)>=k.minTotal&&r2(t.f)>=k.minFocus)n=k.name;return n};
+  const Q=[...A].filter(([,u])=>ms.some(m=>tier(u[m]))).sort((a,b)=>eff(a[0]).localeCompare(eff(b[0]))||a[0].localeCompare(b[0]));
+  const cnt=(L,c)=>L.filter(([,u])=>tier(u[c.m])===c.k).length,cols=ms.flatMap(m=>T1.map(k=>({m,k:k.name})));
+  const head=cols.map(c=>mlabel(c.m)+' '+c.k),note=`${s.name}: highest tier per workshop in each calendar month, in ${unit}. ${Q.length} unique qualifiers.`;
+  if(o.summ){const g=new Map();Q.forEach(q=>{const d=eff(q[0]);if(!g.has(d))g.set(d,[]);g.get(d).push(q)});
+    return{head:['Distributor Name',...head],rows:[...g].map(([d,L])=>[d,...cols.map(c=>cnt(L,c))]),foot:[['Total',...cols.map(c=>cnt(Q,c))]],note}}
+  return{head:[...IH,...ms.flatMap(m=>['Total '+unit,'Focus '+unit,'Tier'].map(h=>mlabel(m)+' '+h))],
+    rows:Q.map(([c,u])=>[...info(c),...ms.flatMap(m=>{const t=u[m]||{t:0,f:0};return[r2(t.t),r2(t.f),tier(u[m])]})]),
+    foot:T1.map(k=>[k.name+' qualifiers',...Array(IH.length-1).fill(''),...ms.flatMap(m=>['','',cnt(Q,{m,k:k.name})])]),note}}
 async function loadSchemes(){
   try{const r=await fetch('data/schemes.json',{cache:'no-cache'});if(!r.ok)throw new Error('file not found');
     for(const x of (await r.json()).schemes){if(!x.id||SCH.has(x.id))throw new Error('each scheme needs a unique id');SCH.set(x.id,x);
