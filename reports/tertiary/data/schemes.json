@@ -6,16 +6,19 @@
       "data": "scans",
       "level": "shareId",
       "eligible": {
-        "products": ["HX8", "SUV"]
-	"CompanyCategory": ["HDEO   Commercial Vehicle", "HDEO   Tractor", "PCMO"]
+        "products": ["HX8", "SUV"],
+        "CompanyCategory": [
+          "HDEO   Commercial Vehicle",
+          "HDEO-Commercial Vehicle",
+          "HDEO   Tractor",
+          "HDEO-Tractor",
+          "PCMO"
+        ]
       },
       "measure": "scans",
       "window": { "eachMonth": { "fromDay": 16, "toDay": "end" } },
       "qualifier": { "minScans": 5 },
-      "output": { "show": "qualifierCount", "by": "month" },
+      "output": { "show": "qualifierCount", "by": "month" }
     }
   ]
 }
-
-
-
