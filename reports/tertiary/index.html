@@ -55,7 +55,7 @@ body.noscroll{overflow:hidden}
 <button id="bLoad">Load files</button></details>
 
 <div class="g2">
- <div><label class="l">Report Type</label><select id="rtype"><option value="T">Transaction Reports</option><option value="A">Analytical Reports</option></select></div>
+ <div><label class="l">Report Type</label><select id="rtype"><option value="T">Transaction Reports</option><option value="A">Analytical Reports</option><option value="S">Schemes</option></select></div>
  <div id="catBox"><label class="l">Category</label><select id="cat"><option value="sales">Sales</option><option value="tert" selected>Tertiary</option></select></div>
 </div>
 <div class="g2">
@@ -263,29 +263,36 @@ function schCheck(s){ // reject rules this code cannot apply, rather than silent
 function buildScheme(o){
   const s=SCH.get(o.rep.slice(4));schCheck(s);if(s.tiers)return buildTiers(o,s);const ms=perOK(o),e=s.eligible||{},w=(s.window||{}).eachMonth||{},min=s.qualifier.minScans;
   const set=a=>a&&a.length?new Set(a.map(x=>cl(x).toUpperCase())):null,P=set(e.products),C=set(e.CompanyCategory);
-  const lo=w.fromDay||1,hi=!w.toDay||w.toDay==='end'?31:w.toDay,toks=idToks(o),ids=codeSet(o),A=new Map();
+  const lo=w.fromDay||1,hi=!w.toDay||w.toDay==='end'?31:w.toDay,toks=idToks(o),ids=codeSet(o),A=new Map(),B=new Map(),PC=schCols(o,ms,B,'Scans');
   for(const x of D.rec.values()){const day=+x.d.slice(8);
     if(!ms.includes(x.m)||day<lo||day>hi||(s.start&&x.d<s.start)||(s.end&&x.d>s.end)||(P&&!P.has(x.pr.toUpperCase()))||(ids&&!ids.has(x.c)))continue;
     if(C&&!C.has(((D.master.get(x.c)||{}).cat||'').toUpperCase()))continue;
     if(o.dists&&o.dists.size&&!o.dists.has(eff(x.c)))continue;
-    let u=A.get(x.c);if(!u){u={};A.set(x.c,u)}u[x.m]=(u[x.m]||0)+x.s}
+    let u=A.get(x.c);if(!u){u={};A.set(x.c,u)}u[x.m]=(u[x.m]||0)+x.s;const g=B.get(x.c)||B.set(x.c,{}).get(x.c),b=(g[x.m]||(g[x.m]={by:{}})).by,k=keyOf(x,PC.dims);b[k]=(b[k]||0)+x.s}
   const Q=[...A].filter(([,u])=>ms.some(m=>u[m]>=min)).sort((a,b)=>eff(a[0]).localeCompare(eff(b[0]))||a[0].localeCompare(b[0]));
   const cnt=L=>ms.map(m=>L.filter(([,u])=>u[m]>=min).length),lab=ms.map(mlabel);
   const note=`${s.name}: ${min}+ scans, day ${lo} to ${w.toDay||'end'} of each month. ${Q.length} unique qualifiers.`;
   if(o.summ){const g=new Map();Q.forEach(q=>{const d=eff(q[0]);if(!g.has(d))g.set(d,[]);g.get(d).push(q)});
     return{head:['Distributor Name',...lab.map(l=>l+' Qualifiers')],rows:[...g].map(([d,L])=>[d,...cnt(L)]),foot:[['Total',...cnt(Q)]],note}}
-  return{head:[...IH,...lab.map(l=>l+' Scans')],rows:Q.map(([c,u])=>[...info(c),...ms.map(m=>u[m]||0)]),
-    foot:[['Qualifiers',...Array(IH.length-1).fill(''),...cnt(Q)]],note:note+' Month columns show eligible scans.'}}
+  const K=PC.keys(Q.map(([c])=>[c,B.get(c)]));
+  return{head:[...IH,...PC.head(K),...lab.map(l=>l+' Scans')],rows:Q.map(([c,u])=>[...info(c),...PC.row(K,c),...ms.map(m=>u[m]||0)]),
+    foot:[['Qualifiers',...Array(IH.length-1+K.length*ms.length).fill(''),...cnt(Q)]],note:note+' Month columns show eligible scans.'}}
+function schCols(o,ms,A,unit){ // optional Segment/Product columns; they never change who qualifies
+  const dims=(o.bd||[]).filter(d=>d==='seg'||d==='pr'),pass=k=>k.split('\u0001').every((v,i)=>{const S=F[dims[i]==='pr'?'prod':'seg'].S;return!S.size||S.has(v)});
+  const cell=(c,m,k)=>(((A.get(c)||{})[m]||{}).by||{})[k]||0;
+  const keys=Q=>dims.length?[...new Set(Q.flatMap(([,u])=>ms.flatMap(m=>Object.keys((u[m]||{}).by||{}))))].filter(pass).sort(kOrder(dims)):[];
+  return{dims,keys,head:K=>K.flatMap(k=>ms.map(m=>[...kpath(k,dims),mlabel(m)+' '+unit])),row:(K,c)=>K.flatMap(k=>ms.map(m=>Math.round(cell(c,m,k)*100)/100))}}
 function buildTiers(o,s){ // highest tier reached per workshop per calendar month; tiers are listed lowest first in the JSON
   const ms=perOK(o),e=s.eligible||{},up=x=>cl(x).toUpperCase(),vol=s.measure==='volume',unit=vol?'Ltr':'Scans';
   const F1=new Set(((s.focus||{}).products||[]).map(up)),P=new Set([...(e.products||[]).map(up),...F1]),C=new Set((e.CompanyCategory||[]).map(up));
   const byUp=m=>new Map(Object.entries(m||{}).map(([k,v])=>[up(k),v])),X=byUp(s.multiplier),K=byUp(s.packs),ids=codeSet(o),A=new Map();
+  const PC=schCols(o,ms,A,unit);
   for(const x of D.rec.values()){const p=x.pr.toUpperCase();
     if(!ms.includes(x.m)||(s.start&&x.d<s.start)||(s.end&&x.d>s.end)||!P.has(p)||(K.has(p)&&!K.get(p).includes(+x.pk))||(ids&&!ids.has(x.c)))continue;
     if(C.size&&!C.has(((D.master.get(x.c)||{}).cat||'').toUpperCase()))continue;
     if(o.dists&&o.dists.size&&!o.dists.has(eff(x.c)))continue;
     let u=A.get(x.c);if(!u){u={};A.set(x.c,u)}const t=u[x.m]||(u[x.m]={t:0,f:0}),n=vol?x.v:x.s*(X.get(p)||1);
-    t.t+=n;if(F1.has(p))t.f+=n}
+    t.t+=n;if(F1.has(p))t.f+=n;const k=keyOf(x,PC.dims);(t.by||(t.by={}))[k]=(t.by[k]||0)+n}
   const r2=n=>Math.round(n*100)/100,T1=s.tiers;
   const tier=t=>{let n='';if(t)for(const k of T1)if(r2(t.t)>=k.minTotal&&r2(t.f)>=k.minFocus)n=k.name;return n};
   const Q=[...A].filter(([,u])=>ms.some(m=>tier(u[m]))).sort((a,b)=>eff(a[0]).localeCompare(eff(b[0]))||a[0].localeCompare(b[0]));
@@ -293,13 +300,14 @@ function buildTiers(o,s){ // highest tier reached per workshop per calendar mont
   const note=`${s.name}: monthly qualifiers, in ${unit}. ${Q.length} unique qualifiers.`;
   if(o.summ){const g=new Map();Q.forEach(q=>{const d=eff(q[0]);if(!g.has(d))g.set(d,[]);g.get(d).push(q)});
     return{head:['Distributor Name',...ms.map(m=>mlabel(m)+' Qualifiers')],rows:[...g].map(([d,L])=>[d,...ms.map(m=>cnt(L,m))]),foot:[['Total',...ms.map(m=>cnt(Q,m))]],note}}
-  return{head:[...IH,...ms.flatMap(m=>['Total '+unit,'Focus '+unit,'Tier'].map(h=>mlabel(m)+' '+h))],
-    rows:Q.map(([c,u])=>[...info(c),...ms.flatMap(m=>{const t=u[m]||{t:0,f:0};return[r2(t.t),r2(t.f),tier(u[m])]})]),
-    foot:[['Qualifiers',...Array(IH.length-1).fill(''),...ms.flatMap(m=>['','',cnt(Q,m)])]],note}}
+  const PK=PC.keys(Q);
+  return{head:[...IH,...PC.head(PK),...ms.flatMap(m=>['Total '+unit,'Focus '+unit,'Tier'].map(h=>mlabel(m)+' '+h))],
+    rows:Q.map(([c,u])=>[...info(c),...PC.row(PK,c),...ms.flatMap(m=>{const t=u[m]||{t:0,f:0};return[r2(t.t),r2(t.f),tier(u[m])]})]),
+    foot:[['Qualifiers',...Array(IH.length-1+PK.length*ms.length).fill(''),...ms.flatMap(m=>['','',cnt(Q,m)])]],note}}
 async function loadSchemes(){
   try{const r=await fetch('data/schemes.json',{cache:'no-cache'});if(!r.ok)throw new Error('file not found');
     for(const x of (await r.json()).schemes){if(!x.id||SCH.has(x.id))throw new Error('each scheme needs a unique id');SCH.set(x.id,x);
-      REPS.tert.push(['sch:'+x.id,'Scheme: '+String(x.name||x.id).replace(/[<>&"]/g,' ')])}
+      REPS.sch.push(['sch:'+x.id,String(x.name||x.id).replace(/[<>&"]/g,' ')])}
     fillRep();ui()}
   catch(e){st('Could not load schemes.json: '+e.message)}}
 function build(o){
@@ -638,6 +646,7 @@ const VIEWS={active:['month','period'],active5:['month'],less5:['month'],inactiv
   sActive:['month','period'],sInactive:['month'],sTop:['month','period'],perf:['period'],soto:['month','period'],shift:['period']};
 const REPS={
  sales:[['sActive','1. Active Outlets (billed min X volume in a month)'],['sInactive','2. Inactive Outlets (not billed in last X months)'],['sTop','3. Top Outlets (by sales volume)']],
+ sch:[],
  tert:[['active','1. Active Mechanics (1+ scan in a month)'],['active5','2. Active with 5 Scans (5+ in a month)'],['inactive','3. Inactive Mechanics (none in last 3 months)'],['less5','4. Inactive - Less than 5 Scans in a month'],['top','5. Top Scanners']],
  anal:[['perf','1. Performance Benchmarking'],['soto','2. SO-TO Analysis'],['shift','3. Product Shift Analysis']]};
 const RDESC={sActive:'Bizom IDs that billed at least X volume in a calendar month; month-wise or period total.',
@@ -666,8 +675,8 @@ function monthsFor(r){const d=[...D.months].sort(),sl=[...S.months].sort();
   if(r==='soto'){const i=sl.filter(m=>D.months.has(m));return i.length?i:[...new Set([...d,...sl])].sort()}
   return d}
 function fillSel(id,ms,def){const el=$(id),cur=el.value;el.innerHTML=ms.map(m=>`<option value="${m}">${mlabel(m)}</option>`).join('');el.value=ms.includes(cur)?cur:def;mpLabel(id)}
-function fillRep(){const t=$('rtype').value,L=REPS[t==='A'?'anal':$('cat').value],cur=$('rep').value;$('catBox').classList.toggle('hide',t==='A');
-  $('rep').innerHTML=L.map(([v,l])=>`<option value="${v}">${l}</option>`).join('');$('rep').value=L.some(x=>x[0]===cur)?cur:L[0][0]}
+function fillRep(){const t=$('rtype').value,L=REPS[t==='A'?'anal':t==='S'?'sch':$('cat').value],cur=$('rep').value;$('catBox').classList.toggle('hide',t!=='T');
+  $('rep').innerHTML=L.map(([v,l])=>`<option value="${v}">${l}</option>`).join('');$('rep').value=L.some(x=>x[0]===cur)?cur:(L[0]||[''])[0]}
 function ui(){const r=$('rep').value,cur=$('view').value,v=VIEWS[r]||['month'],day=DAYREP.includes(r),nw=NEWREP.includes(r);
   if(r==='perf'){const ms=[...($('pdt').value==='s'?S.months:D.months)].sort(),n=ms.length;
     fillSel('bF',ms,ms[Math.max(0,n-6)]);fillSel('bT',ms,ms[Math.max(0,n-4)]);fillSel('cF',ms,ms[Math.max(0,n-3)]);fillSel('cT',ms,ms[n-1])}
@@ -678,7 +687,7 @@ function ui(){const r=$('rep').value,cur=$('view').value,v=VIEWS[r]||['month'],d
   $('dayBox').classList.toggle('hide',!day);$('monBox').classList.toggle('hide',day||r==='perf');$('calcStd').classList.toggle('hide',pm||nw);$('calcPrd').classList.toggle('hide',!pm||nw);
   $('view').innerHTML=v.map(x=>`<option value="${x}">${x==='month'?'Month-wise':'Period total'}</option>`).join('');
   $('view').value=v.includes(cur)?cur:v[0];$('view').disabled=v.length===1;$('topOpt').classList.toggle('hide',r!=='top'&&r!=='sTop');$('rankBox').classList.toggle('hide',r==='sTop');
-  const sc=r.startsWith('sch:');if(sc){$('calcStd').classList.add('hide');$('calcPrd').classList.add('hide');F.seg.avail(false);F.prod.avail(false)}
+  const sc=r.startsWith('sch:');if(sc){$('calcStd').classList.add('hide');$('calcPrd').classList.add('hide')}
   $('rawBox').classList.toggle('hide',r!=='active');const sm=sc||r==='active'||r==='active5'||r==='sActive'||r==='soto';$('sumBox').classList.toggle('hide',!sm);if(!sm)$('summ').checked=false;if($('summ').checked)$('raw').checked=false;$('raw').disabled=$('summ').checked;
   $('xOpt').classList.toggle('hide',r!=='sActive'&&r!=='sInactive');$('xVolBox').classList.toggle('hide',r!=='sActive');$('xMonBox').classList.toggle('hide',r!=='sInactive');
   $('aOpt').classList.toggle('hide',r!=='perf');if(r==='perf'){const sa=$('pdt').value==='s';if(sa)$('plvl').value='b';$('plvl').disabled=sa}
