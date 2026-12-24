@@ -698,20 +698,35 @@ function ui(){const r=$('rep').value,cur=$('view').value,v=VIEWS[r]||['month'],d
 $('rtype').onchange=()=>{fillRep();ui()};$('cat').onchange=()=>{fillRep();ui()};
 $('rep').onchange=ui;$('layout').onchange=ui;$('summ').onchange=ui;$('pdt').onchange=ui;$('from').onchange=ui;$('to').onchange=ui;MPIDS.forEach(mpInit);fillRep();ui();
 // header cells may be a path array (e.g. [Pack Type, Product, Viscosity, Month]); equal parents are merged, plain text cells span all header rows
+// Month-wise view: put each month's columns together under one month header
+function byMonth(o){
+  const lab=[...new Set([...D.months,...S.months])].sort().map(mlabel);
+  const info=o.head.map((h,i)=>{const a=Array.isArray(h)?h:[h];
+    for(let j=0;j<a.length;j++){const t=String(a[j]),m=lab.findIndex(l=>t===l||t.startsWith(l+' '));if(m<0)continue;
+      const rest=t.slice(lab[m].length+1);if(/^(to|vs|-|–)\b/.test(rest))continue;
+      return{i,m,h:[lab[m],...a.slice(0,j),...(rest?[rest]:[]),...a.slice(j+1)]}}
+    return{i,h}});
+  const mon=info.filter(x=>x.m!==undefined);if(!mon.length)return;
+  const order=info.filter(x=>x.m===undefined);
+  order.splice(info.indexOf(mon[0]),0,...mon.sort((a,b)=>a.m-b.m||a.i-b.i));
+  const pick=r=>order.map(x=>r[x.i]);
+  o.head=order.map(x=>x.h);o.rows=o.rows.map(pick);if(o.foot)o.foot=o.foot.map(pick)}
 function headLayout(head){
   const depth=Math.max(1,...head.map(h=>Array.isArray(h)?h.length:1)),cells=[];
   for(let i=0;i<head.length;i++){const h=head[i];
     if(!Array.isArray(h)){cells.push({r:0,c:i,rs:depth,cs:1,t:h});continue}
-    for(let lv=0;lv<depth;lv++){const key=a=>a.slice(0,lv+1).join('\u0001');
-      if(lv<depth-1&&i>0&&Array.isArray(head[i-1])&&key(head[i-1])===key(h))continue;
-      let cs=1;if(lv<depth-1)while(i+cs<head.length&&Array.isArray(head[i+cs])&&key(head[i+cs])===key(h))cs++;
-      cells.push({r:lv,c:i,rs:1,cs,t:h[lv]})}}
+    for(let lv=0;lv<h.length;lv++){const leaf=lv===h.length-1,key=a=>a.slice(0,lv+1).join('\u0001');
+      const same=x=>Array.isArray(x)&&x.length>lv+1&&key(x)===key(h);
+      if(!leaf&&i>0&&same(head[i-1]))continue;
+      let cs=1;if(!leaf)while(i+cs<head.length&&same(head[i+cs]))cs++;
+      cells.push({r:lv,c:i,rs:leaf?depth-lv:1,cs,t:h[lv]})}}
   return{depth,cells}}
 $('go').onclick=()=>{try{
   const clampD=(v)=>v<D.minD?D.minD:v>D.maxD?D.maxD:v,dF=$("dFrom").value&&clampD($('dFrom').value),dT=$("dTo").value&&clampD($('dTo').value);
   OUT=build({rep:$('rep').value,from:$('from').value,to:$('to').value,dFrom:dF,dTo:dT,bd:[...(F.pt.bif()?['pt']:[]),...(F.seg.bif()?['seg']:[]),...(F.prod.bif()?['pr','vis']:[])],calc1:$('calc1').value,view:$('view').value,calc:{s:$('cS').checked,v:$('cV').checked},
     dists:F.dist.S,segs:F.seg.S,prods:F.prod.S,packs:F.pack.S,ptypes:F.pt.S,rankBy:$('rank').value,topN:$('topN').value,ids:$('ids').value,raw:$('raw').checked,summ:$('summ').checked,
     xVol:$('xVol').value,xMon:$('xMon').value,pdt:$('pdt').value,plvl:$('plvl').value,bF:$('bF').value,bT:$('bT').value,cF:$('cF').value,cT:$('cT').value,pshow:$('pshow').value,spl:$('spl').value});
+  if($('view').value==='month')byMonth(OUT);
   const{head,rows,foot}=OUT,LIM=1000,cell=v=>`<td${typeof v==='number'?' class="n"':''}>${esc(v)}</td>`;
   $('note').textContent=OUT.note+(rows.length>LIM?` Showing first ${LIM}; Excel has all.`:'');
   const HL=headLayout(head);
