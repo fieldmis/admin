@@ -98,8 +98,9 @@ body.noscroll{overflow:hidden}
  <div id="rankBox"><label class="l">Rank by</label><select id="rank"><option value="s">Scans</option><option value="v">Volume</option></select></div>
  <div><label class="l">Top N users</label><input type="number" id="topN" value="50" min="1" max="5000"></div>
 </div>
-<button id="go" disabled>Generate</button><button id="dl" disabled>Download Excel</button>
-<div id="note"></div><div class="w"><table id="t"></table></div>
+<button id="go" disabled>Generate</button><button id="addTab" disabled>Add Tab</button><button id="dl" disabled>Download Excel</button>
+<div id="note"></div>
+<div id="tabs" style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0"></div><div class="w"><table id="t"></table></div>
 
 <script>
 // ===== CORE (pure logic; no DOM) =====
@@ -732,13 +733,25 @@ $('go').onclick=()=>{try{
   const HL=headLayout(head);
   $('t').innerHTML='<thead>'+Array.from({length:HL.depth},(_,r)=>'<tr>'+HL.cells.filter(c=>c.r===r).map(c=>`<th${c.rs>1?` rowspan="${c.rs}"`:''}${c.cs>1?` colspan="${c.cs}" class="hg"`:''}>${esc(c.t)}</th>`).join('')+'</tr>').join('')+'</thead>'+
     rows.slice(0,LIM).map(r=>'<tr>'+r.map(cell).join('')+'</tr>').join('')+foot.map(f=>'<tr class="f">'+f.map(cell).join('')+'</tr>').join('');
-  $('dl').disabled=false}catch(e){$('note').textContent=e.message}};
-$('dl').onclick=()=>{if(!OUT)return;
-  const HL=headLayout(OUT.head),hdr=Array.from({length:HL.depth},()=>Array(OUT.head.length).fill('')),mg=[];
+  OUT.name=$('rep').selectedOptions[0].text;OUT.file=$('rep').value;
+  $('addTab').disabled=false;$('dl').disabled=false}catch(e){$('note').textContent=e.message}};
+// ===== Excel: one sheet per added tab; with no tabs, the report on screen =====
+const TABS=[];
+function sheetName(n,used){ // Excel: max 31 characters, no []:*?/\, names must differ
+  const base=n.replace(/[\[\]:*?\/\\]+/g,' ').replace(/\s+/g,' ').trim()||'Report';let t=base.slice(0,31).trim(),i=2;
+  while(used.some(u=>u.toLowerCase()===t.toLowerCase())){const x=' ('+i+++')';t=base.slice(0,31-x.length).trim()+x}return t}
+function drawTabs(){
+  const btn=(text,fn)=>{const b=document.createElement('button');b.textContent=text;b.onclick=()=>{fn();drawTabs()};return b};
+  $('tabs').replaceChildren(...TABS.map((t,i)=>btn(t.tab+' ✕',()=>TABS.splice(i,1))),...(TABS.length?[btn('Clear all tabs',()=>TABS.length=0)]:[]));
+  $('dl').disabled=!TABS.length&&!OUT;$('dl').textContent=TABS.length?`Download Excel (${TABS.length} tab${TABS.length>1?'s':''})`:'Download Excel'}
+$('addTab').onclick=()=>{if(!OUT)return;TABS.push({...OUT,tab:sheetName(OUT.name,TABS.map(t=>t.tab))});drawTabs()};
+function toSheet(o){
+  const HL=headLayout(o.head),hdr=Array.from({length:HL.depth},()=>Array(o.head.length).fill('')),mg=[];
   HL.cells.forEach(c=>{hdr[c.r][c.c]=c.t;if(c.rs>1||c.cs>1)mg.push({s:{r:c.r,c:c.c},e:{r:c.r+c.rs-1,c:c.c+c.cs-1}})});
-  const ws=XLSX.utils.aoa_to_sheet([...hdr,...OUT.rows,...OUT.foot]);if(mg.length)ws['!merges']=mg;
-  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Report');
-  XLSX.writeFile(wb,`${$('rep').value.replace(/[^\w-]+/g,'_')}_report.xlsx`)};
+  const ws=XLSX.utils.aoa_to_sheet([...hdr,...o.rows,...(o.foot||[])]);if(mg.length)ws['!merges']=mg;return ws}
+$('dl').onclick=()=>{const list=TABS.length?TABS:OUT?[{...OUT,tab:'Report'}]:[];if(!list.length)return;
+  const wb=XLSX.utils.book_new();list.forEach(o=>XLSX.utils.book_append_sheet(wb,toSheet(o),o.tab));
+  XLSX.writeFile(wb,TABS.length?'combined_report.xlsx':`${OUT.file.replace(/[^\w-]+/g,'_')}_report.xlsx`)};
 auto().then(loadSchemes);
 </script><script>
 /* When shown inside the Admin app, pass horizontal swipes up so the tab can change (touches in an iframe never reach the parent). */
