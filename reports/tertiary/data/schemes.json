@@ -34,6 +34,35 @@
       }
     },
     {
+      "id": "Winter Bonanza-MCO",
+      "name": "Winter Bonanza-MCO",
+      "data": "scans",
+      "level": "shareId",
+      "eligible": {
+        "products": [
+          "AX5",
+          "AX6"
+        ],
+        "CompanyCategory": [
+          "MCO"
+        ]
+      },
+      "measure": "scans",
+      "window": {
+        "eachMonth": {
+          "fromDay": 15,
+          "toDay": "end"
+        }
+      },
+      "qualifier": {
+        "minScans": 10
+      },
+      "output": {
+        "show": "qualifierCount",
+        "by": "month"
+      }
+    },    
+    {
       "id": "sha-mco",
       "name": "SHA-MCO",
       "data": "scans",
