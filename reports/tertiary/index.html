@@ -712,7 +712,7 @@ function ui(){const r=$('rep').value,cur=$('view').value,v=VIEWS[r]||['month'],d
     fillSel('bF',ms,ms[Math.max(0,n-6)]);fillSel('bT',ms,ms[Math.max(0,n-4)]);fillSel('cF',ms,ms[Math.max(0,n-3)]);fillSel('cT',ms,ms[n-1])}
   else{const ms=monthsFor(r);fillSel('from',ms,ms[0]);fillSel('to',ms,ms[ms.length-1])}
   const colRep=!nw||SALESREP.includes(r)||r==='perf',salesCols=SALESREP.includes(r)||(r==='perf'&&$('pdt').value==='s'); // reports that can split data into columns
-  F.seg.avail(colRep);F.prod.avail(colRep);F.pt.avail(salesCols);$('layoutBox').classList.add('hide');
+  F.seg.avail(colRep);F.prod.avail(colRep||r==='soto');F.pt.avail(salesCols);$('layoutBox').classList.add('hide');
   const pm=!nw&&(F.seg.bif()||F.prod.bif());
   $('dayBox').classList.toggle('hide',!day);$('monBox').classList.toggle('hide',day||r==='perf');$('calcStd').classList.toggle('hide',pm||nw);$('calcPrd').classList.toggle('hide',!pm||nw);
   $('view').innerHTML=v.map(x=>`<option value="${x}">${x==='month'?'Month-wise':'Period total'}</option>`).join('');
