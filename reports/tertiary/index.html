@@ -113,21 +113,21 @@ function mrange(a,b){const o=[];for(let k=a;k<=b;k=mshift(k,1))o.push(k);return 
 const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const mlabel=k=>MN[+k.slice(5)-1]+'-'+k.slice(0,4);
 function addScan(r){
-  const c=norm(r.WorkshopCode),d=dateOf(r.Date),n=parseFloat(r['#OfOilScans']);
+  const c=norm(r.WorkshopCode),d=dateOf(r.Date),n=parseFloat(r['#OfOilScans']),cat=String(r.CompanyCategory||'').replace(/[\u0096\uFFFD]/g,'-').replace(/\s+/g,' ').trim();
   if(!c||!d||!(n>0))return;
   const m=d.slice(0,7),v=parseFloat(r.volume)||0,seg=(r['Product Segment']||r['']||'').trim(),pr=(r.Product||r.ProductName||'').trim(),pk=String(parseFloat(r.Packsize||r.PackSize)||'');
   if(r.DistributorName)T.dist.set(c,r.DistributorName.trim());else if(!T.dist.has(c))T.dist.set(c,'');
-  const k=c+'|'+d+'|'+seg+'|'+pr+'|'+pk;let x=T.rec.get(k);
-  if(!x){x={c,d,m,seg,pr,pk,s:0,v:0};T.rec.set(k,x)}x.s+=n;x.v+=v}
+  const k=c+'|'+d+'|'+seg+'|'+pr+'|'+pk+'|'+cat;let x=T.rec.get(k);
+  if(!x){x={c,d,m,seg,pr,pk,cat,s:0,v:0};T.rec.set(k,x)}x.s+=n;x.v+=v}
 // merge one file's summarised rows into the main data (used for fresh parses and for cached files alike)
 function mergeScan(rec,dist){
-  for(const y of rec){const k=y.c+'|'+y.d+'|'+y.seg+'|'+y.pr+'|'+y.pk;let x=D.rec.get(k);
-    if(!x){x={c:y.c,d:y.d,m:y.m,seg:y.seg,pr:y.pr,pk:y.pk,s:0,v:0};D.rec.set(k,x)}x.s+=y.s;x.v+=y.v;
+  for(const y of rec){const k=y.c+'|'+y.d+'|'+y.seg+'|'+y.pr+'|'+y.pk+'|'+y.cat;let x=D.rec.get(k);
+    if(!x){x={c:y.c,d:y.d,m:y.m,seg:y.seg,pr:y.pr,pk:y.pk,cat:y.cat,s:0,v:0};D.rec.set(k,x)}x.s+=y.s;x.v+=y.v;
     D.months.add(y.m);D.segs.add(y.seg);D.prods.add(y.pr);D.packs.add(y.pk);if(y.d<D.minD)D.minD=y.d;if(y.d>D.maxD)D.maxD=y.d}
   for(const[c,d]of dist){let u=D.u.get(c);if(!u){u={dist:''};D.u.set(c,u)}if(d)u.dist=d}}
 function restoreMaster(a){a.forEach(([c,m])=>{D.master.set(c,m);const b=(m.link||'').toUpperCase();if(b){let q=D.bz.get(b);if(!q){q=[];D.bz.set(b,q)}q.push(c)}})}
 // browser cache (IndexedDB): each file's summarised rows are kept, keyed by the file's ETag/Last-Modified, so unchanged files are not re-parsed
-const CV=1; // bump this number whenever the parsing logic above changes
+const CV=2; // bump this number whenever the parsing logic above changes
 let T={rec:new Map(),dist:new Map()};
 const idb=(()=>{let p;const open=()=>p||(p=new Promise((ok,no)=>{const q=indexedDB.open('tertiary-cache',1);q.onupgradeneeded=()=>q.result.createObjectStore('f');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}));
   const tx=(m,fn)=>open().then(db=>new Promise((ok,no)=>{const t=db.transaction('f',m),r=fn(t.objectStore('f'));t.oncomplete=()=>ok(r.result);t.onerror=()=>no(t.error);t.onabort=()=>no(t.error)}));
@@ -252,6 +252,7 @@ function build0(o){ // o:{rep,from,to (YYYY-MM) | dFrom,dTo (YYYY-MM-DD),view,la
 // Separate columns: hide every column group whose values are all 0 or empty in the result
 // ===== SCHEMES (rules come from data/schemes.json) =====
 const SCH=new Map();
+const catKey=v=>String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 function schCheck(s){ // reject rules this code cannot apply, rather than silently ignoring them
   const only=(o,k,w)=>{const x=Object.keys(o||{}).filter(n=>!k.includes(n));if(x.length)throw new Error('Unsupported '+w+': '+x.join(', '))};
   only(s,['id','name','data','level','eligible','measure','window','qualifier','output','start','end','focus','tiers','multiplier','packs'],'setting');
@@ -261,13 +262,15 @@ function schCheck(s){ // reject rules this code cannot apply, rather than silent
   if(s.tiers){if(!s.tiers.length||!s.tiers.every(t=>t.name&&t.minTotal>0&&t.minFocus>=0))throw new Error('each tier needs name, minTotal and minFocus.');return}
   if((s.measure||'scans')!=='scans'||s.focus||s.multiplier||s.packs)throw new Error('volume, focus, multiplier and packs need tiers.');
   if(!(s.qualifier&&s.qualifier.minScans>0))throw new Error('qualifier.minScans is required.')}
+const schInfo=(c,SC)=>{const r=info(c);r[IH.indexOf('Company Category')]=SC.get(c)||'';return r};
 function buildScheme(o){
   const s=SCH.get(o.rep.slice(4));schCheck(s);if(s.tiers)return buildTiers(o,s);const ms=perOK(o),e=s.eligible||{},w=(s.window||{}).eachMonth||{},min=s.qualifier.minScans;
-  const set=a=>a&&a.length?new Set(a.map(x=>cl(x).toUpperCase())):null,P=set(e.products),C=set(e.CompanyCategory);
+  const set=a=>a&&a.length?new Set(a.map(x=>cl(x).toUpperCase())):null,P=set(e.products),C=e.CompanyCategory&&e.CompanyCategory.length?new Set(e.CompanyCategory.map(catKey)):null,SC=new Map();
   const lo=w.fromDay||1,hi=!w.toDay||w.toDay==='end'?31:w.toDay,toks=idToks(o),ids=codeSet(o),A=new Map(),B=new Map(),PC=schCols(o,ms,B,'Scans');
   for(const x of D.rec.values()){const day=+x.d.slice(8);
     if(!ms.includes(x.m)||day<lo||day>hi||(s.start&&x.d<s.start)||(s.end&&x.d>s.end)||(P&&!P.has(x.pr.toUpperCase()))||(ids&&!ids.has(x.c)))continue;
-    if(C&&!C.has(((D.master.get(x.c)||{}).cat||'').toUpperCase()))continue;
+    if(C&&!C.has(catKey(x.cat)))continue;
+    SC.set(x.c,x.cat);
     if(o.dists&&o.dists.size&&!o.dists.has(eff(x.c)))continue;
     let u=A.get(x.c);if(!u){u={};A.set(x.c,u)}u[x.m]=(u[x.m]||0)+x.s;const g=B.get(x.c)||B.set(x.c,{}).get(x.c),b=(g[x.m]||(g[x.m]={by:{}})).by,k=keyOf(x,PC.dims);b[k]=(b[k]||0)+x.s}
   const Q=[...A].filter(([,u])=>ms.some(m=>u[m]>=min)).sort((a,b)=>eff(a[0]).localeCompare(eff(b[0]))||a[0].localeCompare(b[0]));
@@ -276,7 +279,7 @@ function buildScheme(o){
   if(o.summ){const g=new Map();Q.forEach(q=>{const d=eff(q[0]);if(!g.has(d))g.set(d,[]);g.get(d).push(q)});
     return{head:['Distributor Name',...lab.map(l=>l+' Qualifiers')],rows:[...g].map(([d,L])=>[d,...cnt(L)]),foot:[['Total',...cnt(Q)]],note}}
   const K=PC.keys(Q.map(([c])=>[c,B.get(c)]));
-  return{head:[...IH,...PC.head(K),...lab.map(l=>l+' Scans')],rows:Q.map(([c,u])=>[...info(c),...PC.row(K,c),...ms.map(m=>u[m]||0)]),
+  return{head:[...IH,...PC.head(K),...lab.map(l=>l+' Scans')],rows:Q.map(([c,u])=>[...schInfo(c,SC),...PC.row(K,c),...ms.map(m=>u[m]||0)]),
     foot:[['Qualifiers',...Array(IH.length-1+K.length*ms.length).fill(''),...cnt(Q)]],note:note+' Month columns show eligible scans.'}}
 function schCols(o,ms,A,unit){ // optional Segment/Product columns; they never change who qualifies
   const dims=(o.bd||[]).filter(d=>d==='seg'||d==='pr'),pass=k=>k.split('\u0001').every((v,i)=>{const S=F[dims[i]==='pr'?'prod':'seg'].S;return!S.size||S.has(v)});
@@ -285,12 +288,13 @@ function schCols(o,ms,A,unit){ // optional Segment/Product columns; they never c
   return{dims,keys,head:K=>K.flatMap(k=>ms.map(m=>[...kpath(k,dims),mlabel(m)+' '+unit])),row:(K,c)=>K.flatMap(k=>ms.map(m=>Math.round(cell(c,m,k)*100)/100))}}
 function buildTiers(o,s){ // highest tier reached per workshop per calendar month; tiers are listed lowest first in the JSON
   const ms=perOK(o),e=s.eligible||{},up=x=>cl(x).toUpperCase(),vol=s.measure==='volume',unit=vol?'Ltr':'Scans';
-  const F1=new Set(((s.focus||{}).products||[]).map(up)),P=new Set([...(e.products||[]).map(up),...F1]),C=new Set((e.CompanyCategory||[]).map(up));
+  const F1=new Set(((s.focus||{}).products||[]).map(up)),P=new Set([...(e.products||[]).map(up),...F1]),C=new Set((e.CompanyCategory||[]).map(catKey)),SC=new Map();
   const byUp=m=>new Map(Object.entries(m||{}).map(([k,v])=>[up(k),v])),X=byUp(s.multiplier),K=byUp(s.packs),ids=codeSet(o),A=new Map();
   const PC=schCols(o,ms,A,unit);
   for(const x of D.rec.values()){const p=x.pr.toUpperCase();
     if(!ms.includes(x.m)||(s.start&&x.d<s.start)||(s.end&&x.d>s.end)||!P.has(p)||(K.has(p)&&!K.get(p).includes(+x.pk))||(ids&&!ids.has(x.c)))continue;
-    if(C.size&&!C.has(((D.master.get(x.c)||{}).cat||'').toUpperCase()))continue;
+    if(C.size&&!C.has(catKey(x.cat)))continue;
+    SC.set(x.c,x.cat);
     if(o.dists&&o.dists.size&&!o.dists.has(eff(x.c)))continue;
     let u=A.get(x.c);if(!u){u={};A.set(x.c,u)}const t=u[x.m]||(u[x.m]={t:0,f:0}),n=vol?x.v:x.s*(X.get(p)||1);
     t.t+=n;if(F1.has(p))t.f+=n;const k=keyOf(x,PC.dims);(t.by||(t.by={}))[k]=(t.by[k]||0)+n}
@@ -303,7 +307,7 @@ function buildTiers(o,s){ // highest tier reached per workshop per calendar mont
     return{head:['Distributor Name',...ms.map(m=>mlabel(m)+' Qualifiers')],rows:[...g].map(([d,L])=>[d,...ms.map(m=>cnt(L,m))]),foot:[['Total',...ms.map(m=>cnt(Q,m))]],note}}
   const PK=PC.keys(Q);
   return{head:[...IH,...PC.head(PK),...ms.flatMap(m=>['Total '+unit,'Focus '+unit,'Tier'].map(h=>mlabel(m)+' '+h))],
-    rows:Q.map(([c,u])=>[...info(c),...PC.row(PK,c),...ms.flatMap(m=>{const t=u[m]||{t:0,f:0};return[r2(t.t),r2(t.f),tier(u[m])]})]),
+    rows:Q.map(([c,u])=>[...schInfo(c,SC),...PC.row(PK,c),...ms.flatMap(m=>{const t=u[m]||{t:0,f:0};return[r2(t.t),r2(t.f),tier(u[m])]})]),
     foot:[['Qualifiers',...Array(IH.length-1+PK.length*ms.length).fill(''),...ms.flatMap(m=>['','',cnt(Q,m)])]],note}}
 async function loadSchemes(){
   try{const r=await fetch('data/schemes.json',{cache:'no-cache'});if(!r.ok)throw new Error('file not found');
