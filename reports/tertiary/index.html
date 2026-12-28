@@ -277,7 +277,8 @@ function buildScheme(o){
   const cnt=L=>ms.map(m=>L.filter(([,u])=>u[m]>=min).length),lab=ms.map(mlabel);
   const note=`${s.name}: ${min}+ scans, day ${lo} to ${w.toDay||'end'} of each month. ${Q.length} unique qualifiers.`;
   if(o.summ){const g=new Map();Q.forEach(q=>{const d=eff(q[0]);if(!g.has(d))g.set(d,[]);g.get(d).push(q)});
-    return{head:['Distributor Name',...lab.map(l=>l+' Qualifiers')],rows:[...g].map(([d,L])=>[d,...cnt(L)]),foot:[['Total',...cnt(Q)]],note}}
+    const K=PC.keys(Q.map(([c])=>[c,B.get(c)]));
+    return{head:['Distributor Name',...PC.head(K),...lab.map(l=>l+' Qualifiers')],rows:[...g].map(([d,L])=>[d,...PC.sum(K,L),...cnt(L)]),foot:[['Total',...PC.sum(K,Q),...cnt(Q)]],note}}
   const K=PC.keys(Q.map(([c])=>[c,B.get(c)]));
   return{head:[...IH,...PC.head(K),...lab.map(l=>l+' Scans')],rows:Q.map(([c,u])=>[...schInfo(c,SC),...PC.row(K,c),...ms.map(m=>u[m]||0)]),
     foot:[['Qualifiers',...Array(IH.length-1+K.length*ms.length).fill(''),...cnt(Q)]],note:note+' Month columns show eligible scans.'}}
@@ -285,7 +286,8 @@ function schCols(o,ms,A,unit){ // optional Segment/Product columns; they never c
   const dims=(o.bd||[]).filter(d=>d==='seg'||d==='pr'),pass=k=>k.split('\u0001').every((v,i)=>{const S=F[dims[i]==='pr'?'prod':'seg'].S;return!S.size||S.has(v)});
   const cell=(c,m,k)=>(((A.get(c)||{})[m]||{}).by||{})[k]||0;
   const keys=Q=>dims.length?[...new Set(Q.flatMap(([,u])=>ms.flatMap(m=>Object.keys((u[m]||{}).by||{}))))].filter(pass).sort(kOrder(dims)):[];
-  return{dims,keys,head:K=>K.flatMap(k=>ms.map(m=>[...kpath(k,dims),mlabel(m)+' '+unit])),row:(K,c)=>K.flatMap(k=>ms.map(m=>Math.round(cell(c,m,k)*100)/100))}}
+  const sum=(K,L)=>K.flatMap(k=>ms.map(m=>Math.round(L.reduce((a,[c])=>a+cell(c,m,k),0)*100)/100));
+  return{dims,keys,sum,head:K=>K.flatMap(k=>ms.map(m=>[...kpath(k,dims),mlabel(m)+' '+unit])),row:(K,c)=>K.flatMap(k=>ms.map(m=>Math.round(cell(c,m,k)*100)/100))}}
 function buildTiers(o,s){ // highest tier reached per workshop per calendar month; tiers are listed lowest first in the JSON
   const ms=perOK(o),e=s.eligible||{},up=x=>cl(x).toUpperCase(),vol=s.measure==='volume',unit=vol?'Ltr':'Scans';
   const F1=new Set(((s.focus||{}).products||[]).map(up)),P=new Set([...(e.products||[]).map(up),...F1]),C=new Set((e.CompanyCategory||[]).map(catKey)),SC=new Map();
@@ -303,8 +305,8 @@ function buildTiers(o,s){ // highest tier reached per workshop per calendar mont
   const Q=[...A].filter(([,u])=>ms.some(m=>tier(u[m]))).sort((a,b)=>eff(a[0]).localeCompare(eff(b[0]))||a[0].localeCompare(b[0]));
   const cnt=(L,m)=>L.filter(([,u])=>tier(u[m])).length; // qualifiers in a month, any tier
   const note=`${s.name}: monthly qualifiers, in ${unit}. ${Q.length} unique qualifiers.`;
-  if(o.summ){const g=new Map();Q.forEach(q=>{const d=eff(q[0]);if(!g.has(d))g.set(d,[]);g.get(d).push(q)});
-    return{head:['Distributor Name',...ms.map(m=>mlabel(m)+' Qualifiers')],rows:[...g].map(([d,L])=>[d,...ms.map(m=>cnt(L,m))]),foot:[['Total',...ms.map(m=>cnt(Q,m))]],note}}
+  if(o.summ){const g=new Map(),PK=PC.keys(Q);Q.forEach(q=>{const d=eff(q[0]);if(!g.has(d))g.set(d,[]);g.get(d).push(q)});
+    return{head:['Distributor Name',...PC.head(PK),...ms.map(m=>mlabel(m)+' Qualifiers')],rows:[...g].map(([d,L])=>[d,...PC.sum(PK,L),...ms.map(m=>cnt(L,m))]),foot:[['Total',...PC.sum(PK,Q),...ms.map(m=>cnt(Q,m))]],note}}
   const PK=PC.keys(Q);
   return{head:[...IH,...PC.head(PK),...ms.flatMap(m=>['Total '+unit,'Focus '+unit,'Tier'].map(h=>mlabel(m)+' '+h))],
     rows:Q.map(([c,u])=>[...schInfo(c,SC),...PC.row(PK,c),...ms.flatMap(m=>{const t=u[m]||{t:0,f:0};return[r2(t.t),r2(t.f),tier(u[m])]})]),
@@ -528,6 +530,7 @@ function bPerf(o){
 function bSoto(o){
   if(!S.months.size)throw new Error(NOSALES);
   const ms=perOK(o),month=o.view==='month',span=spanOf(ms[0],ms[ms.length-1]);
+  if((o.prods&&o.prods.size)||(o.bd||[]).includes('pr'))return sotoProducts(o,ms);
   const SO=sAgg(o,ms,x=>norm(x.pt)==='SHARE SKU'),t=tAgg(o,ms,true),TO=t.A,keys=new Set([...SO.keys(),...TO.keys()]);
   const pc=(s,v)=>s>0?rnd(v/s*100):'';
   const items=[...keys].map(b=>{const so=SO.get(b)||{},to=TO.get(b)||{};return{b,so,to,d:bdist(b),S:sumM(so,ms),T:sumM(to,ms)}}).filter(x=>x.S>0||x.T>0)
@@ -546,6 +549,28 @@ function bSoto(o){
     head=[...BH,...tailHead];rows=items.map(x=>[...binfo(x.b),...numsOf([x])]);foot=[['Total',...Array(BH.length-1).fill(''),...numsOf(items)]];
     what=`SO-TO Analysis - Bizom ID-wise Secondary (Share SKU sales) vs Tertiary (scan) volume, ${month?'month-wise':'period total'}, ${span}. ${rows.length} outlets. TO % of SO = Tertiary / Secondary.`}
   return{head,rows,foot,note:what+(t.unm?` ${t.unm} workshop code${t.unm>1?'s':''} with no Linked Bizom ${t.unm>1?'are':'is'} not counted in Tertiary.`:'')+idNote(idToks(o),keys)}}
+
+// SO-TO with products: a Secondary row and a Tertiary row per Bizom ID (or distributor), one column per product
+function sotoProducts(o,ms){
+  const bd=(o.bd||[]).filter(d=>d==='seg'||d==='pr'),dims=bd.includes('pr')?bd:[...bd,'pr'],month=o.view==='month';
+  const sp=new Map(),tp=new Map(),names=new Map();
+  sAgg({...o,bd:dims},ms,x=>norm(x.pt)==='SHARE SKU',sp);const t=tAgg(o,ms,true,tp,dims);
+  const fold=P=>new Map([...P].map(([b,q])=>{const u={};for(const m in q)for(const k in q[m]){const K=k.toUpperCase();if(!names.has(K))names.set(K,k);(u[m]||(u[m]={}))[K]=(u[m][K]||0)+q[m][k]}return[b,u]}));
+  const SO=fold(sp),TO=fold(tp),P=[...names.keys()].sort(kOrder(dims)),per=month?ms.map(m=>[m]):[ms];
+  const val=(L,A,mm,k)=>L.reduce((a,b)=>a+mm.reduce((c,m)=>{const w=(A.get(b)||{})[m]||{};return c+(k?w[k]||0:Object.values(w).reduce((x,y)=>x+y,0))},0),0);
+  const items=[...new Set([...SO.keys(),...TO.keys()])].filter(b=>val([b],SO,ms)>0||val([b],TO,ms)>0)
+    .sort((a,b)=>bdist(a).localeCompare(bdist(b))||val([b],SO,ms)-val([a],SO,ms)||a.localeCompare(b));
+  const more=per.length>1;
+  const nums=(L,A)=>[...per.flatMap(mm=>[...P.map(k=>rnd(val(L,A,mm,k))),rnd(val(L,A,mm))]),...(more?[rnd(val(L,A,ms))]:[])];
+  const pct=L=>{const a=val(L,SO,ms);return a>0?rnd(val(L,TO,ms)/a*100):''};
+  const pair=(lead,L)=>[[...lead,'Secondary',...nums(L,SO),''],[...lead,'Tertiary',...nums(L,TO),pct(L)]];
+  const cols=[...per.flatMap(mm=>{const tail=month?[mlabel(mm[0])]:[];return[...P.map(k=>[...kpath(names.get(k),dims),...tail]),month?['Total',...tail]:'Total']}),...(more?['Grand Total']:[]),'TO % of SO'];
+  let lead,rows,foot;
+  if(o.summ){const g=new Map();items.forEach(b=>{const d=bdist(b);if(!g.has(d))g.set(d,[]);g.get(d).push(b)});
+    lead=['Distributor Name'];rows=[...g].flatMap(([d,L])=>pair([d||'(Blank)'],L));foot=pair(['Total'],items)}
+  else{lead=BH;rows=items.flatMap(b=>pair(binfo(b),[b]));foot=pair(['Total',...Array(BH.length-1).fill('')],items)}
+  return{head:[...lead,'Sales Type',...cols],rows,foot,
+    note:`SO-TO Analysis - product-wise Secondary (Share SKU sales) vs Tertiary (scan) volume, ${spanOf(ms[0],ms[ms.length-1])}. ${items.length} outlets.`+(t.unm?` ${t.unm} workshop codes with no Linked Bizom are not counted in Tertiary.`:'')+idNote(idToks(o),new Set(items))}}
 
 function bShift(o){
   if(!S.months.size)throw new Error(NOSALES);
