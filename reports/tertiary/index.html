@@ -527,12 +527,17 @@ function bPerf(o){
     (!sales&&byBiz&&unm?` ${unm} workshop code${unm>1?'s':''} with no Linked Bizom ${unm>1?'are':'is'} left out.`:'')+idNote(toks,A);
   return{head,rows,foot,note}}
 
+function narrowProducts(){ // only products that occur in the selected segments (scans or sales)
+  const G=F.seg.S;let list=[...D.prods];
+  if(G.size){const p=new Set();for(const R of [D.rec,S.rec])for(const x of R.values())if(G.has(x.seg))p.add(x.pr);list=[...p]}
+  F.prod.narrow(list.sort((a,b)=>a.localeCompare(b)))}
 function bSoto(o){
   if(!S.months.size)throw new Error(NOSALES);
   const ms=perOK(o),month=o.view==='month',span=spanOf(ms[0],ms[ms.length-1]);
   if((o.prods&&o.prods.size)||(o.bd||[]).includes('pr'))return sotoProducts(o,ms);
   const SO=sAgg(o,ms,x=>norm(x.pt)==='SHARE SKU'),t=tAgg(o,ms,true),TO=t.A,keys=new Set([...SO.keys(),...TO.keys()]);
   const pc=(s,v)=>s>0?rnd(v/s*100):'';
+  const all=o.summ&&!idToks(o).length,TA=all?tAgg(o,ms,false).A:null; // all Share Codes, by distributor
   const items=[...keys].map(b=>{const so=SO.get(b)||{},to=TO.get(b)||{};return{b,so,to,d:bdist(b),S:sumM(so,ms),T:sumM(to,ms)}}).filter(x=>x.S>0||x.T>0)
     .sort((a,b)=>byDist(a,b)||b.S-a.S||a.b.localeCompare(b.b));
   const tailHead=month?[...ms.flatMap(m=>[mlabel(m)+' Secondary (Share SKU)',mlabel(m)+' Tertiary',mlabel(m)+' TO % of SO']),'Total Secondary','Total Tertiary','Difference (SO - TO)','TO % of SO']
@@ -542,35 +547,39 @@ function bSoto(o){
   let head,rows,foot,what;
   if(o.summ){ // distributor-wise summary
     const byD=new Map();items.forEach(x=>{let a=byD.get(x.d);if(!a){a=[];byD.set(x.d,a)}a.push(x)});
-    const ds=[...byD.keys()].sort((a,b)=>a.localeCompare(b));
-    head=['Distributor Name','Outlets',...tailHead];rows=ds.map(d=>{const L=byD.get(d);return[d||'(Blank)',L.length,...numsOf(L)]});foot=[['Total',items.length,...numsOf(items)]];
+    const codes=new Map();if(all)TA.forEach((u,c)=>{const d=eff(c);if(!codes.has(d))codes.set(d,[]);codes.get(d).push({so:{},to:u,S:0,T:sumM(u,ms)})});
+    const ds=[...new Set([...byD.keys(),...codes.keys()])].sort((a,b)=>a.localeCompare(b));
+    const figs=(L,C)=>numsOf(all?[...L.map(x=>({...x,to:{},T:0})),...C]:L),allC=[...codes.values()].flat();
+    head=['Distributor Name','Outlets',...tailHead];rows=ds.map(d=>{const L=byD.get(d)||[];return[d||'(Blank)',L.length,...figs(L,codes.get(d)||[])]});foot=[['Total',items.length,...figs(items,allC)]];
     what=`SO-TO Analysis - distributor-wise summary of Secondary (Share SKU sales) vs Tertiary (scan) volume, ${month?'month-wise':'period total'}, ${span}. ${ds.length} distributors, ${items.length} outlets (Outlets = Bizom IDs with Share SKU sales or tertiary volume). TO % of SO = Tertiary / Secondary.`}
   else{
     head=[...BH,...tailHead];rows=items.map(x=>[...binfo(x.b),...numsOf([x])]);foot=[['Total',...Array(BH.length-1).fill(''),...numsOf(items)]];
     what=`SO-TO Analysis - Bizom ID-wise Secondary (Share SKU sales) vs Tertiary (scan) volume, ${month?'month-wise':'period total'}, ${span}. ${rows.length} outlets. TO % of SO = Tertiary / Secondary.`}
-  return{head,rows,foot,note:what+(t.unm?` ${t.unm} workshop code${t.unm>1?'s':''} with no Linked Bizom ${t.unm>1?'are':'is'} not counted in Tertiary.`:'')+idNote(idToks(o),keys)}}
+  return{head,rows,foot,note:what+(all?' Tertiary includes all Share Codes, linked to a Bizom ID or not.':t.unm?` ${t.unm} workshop code${t.unm>1?'s':''} with no Linked Bizom ${t.unm>1?'are':'is'} not counted in Tertiary.`:'')+idNote(idToks(o),keys)}}
 
 // SO-TO with products: a Secondary row and a Tertiary row per Bizom ID (or distributor), one column per product
 function sotoProducts(o,ms){
   const bd=(o.bd||[]).filter(d=>d==='seg'||d==='pr'),dims=bd.includes('pr')?bd:[...bd,'pr'],month=o.view==='month';
   const sp=new Map(),tp=new Map(),names=new Map();
-  sAgg({...o,bd:dims},ms,x=>norm(x.pt)==='SHARE SKU',sp);const t=tAgg(o,ms,true,tp,dims);
+  sAgg({...o,bd:dims},ms,x=>norm(x.pt)==='SHARE SKU',sp);const all=o.summ&&!idToks(o).length,t=tAgg(o,ms,!all,tp,dims),LT=all?tAgg(o,ms,true).A:t.A; // LT: Bizom-linked, picks the outlets
   const fold=P=>new Map([...P].map(([b,q])=>{const u={};for(const m in q)for(const k in q[m]){const K=k.toUpperCase();if(!names.has(K))names.set(K,k);(u[m]||(u[m]={}))[K]=(u[m][K]||0)+q[m][k]}return[b,u]}));
   const SO=fold(sp),TO=fold(tp),P=[...names.keys()].sort(kOrder(dims)),per=month?ms.map(m=>[m]):[ms];
   const val=(L,A,mm,k)=>L.reduce((a,b)=>a+mm.reduce((c,m)=>{const w=(A.get(b)||{})[m]||{};return c+(k?w[k]||0:Object.values(w).reduce((x,y)=>x+y,0))},0),0);
-  const items=[...new Set([...SO.keys(),...TO.keys()])].filter(b=>val([b],SO,ms)>0||val([b],TO,ms)>0)
+  const items=[...new Set([...SO.keys(),...LT.keys()])].filter(b=>val([b],SO,ms)>0||(LT.get(b)&&sumM(LT.get(b),ms)>0))
     .sort((a,b)=>bdist(a).localeCompare(bdist(b))||val([b],SO,ms)-val([a],SO,ms)||a.localeCompare(b));
   const more=per.length>1;
   const nums=(L,A)=>[...per.flatMap(mm=>[...P.map(k=>rnd(val(L,A,mm,k))),rnd(val(L,A,mm))]),...(more?[rnd(val(L,A,ms))]:[])];
-  const pct=L=>{const a=val(L,SO,ms);return a>0?rnd(val(L,TO,ms)/a*100):''};
-  const pair=(lead,L)=>[[...lead,'Secondary',...nums(L,SO),''],[...lead,'Tertiary',...nums(L,TO),pct(L)]];
+  const pct=(L,C)=>{const a=val(L,SO,ms);return a>0?rnd(val(C,TO,ms)/a*100):''};
+  const pair=(lead,L,C=L)=>[[...lead,'Secondary',...nums(L,SO),''],[...lead,'Tertiary',...nums(C,TO),pct(L,C)]]; // C: who supplies Tertiary
   const cols=[...per.flatMap(mm=>{const tail=month?[mlabel(mm[0])]:[];return[...P.map(k=>[...kpath(names.get(k),dims),...tail]),month?['Total',...tail]:'Total']}),...(more?['Grand Total']:[]),'TO % of SO'];
   let lead,rows,foot;
   if(o.summ){const g=new Map();items.forEach(b=>{const d=bdist(b);if(!g.has(d))g.set(d,[]);g.get(d).push(b)});
-    lead=['Distributor Name'];rows=[...g].flatMap(([d,L])=>pair([d||'(Blank)'],L));foot=pair(['Total'],items)}
+    const c=new Map();if(all)TO.forEach((u,k)=>{const d=eff(k);if(!c.has(d))c.set(d,[]);c.get(d).push(k)});
+    const ds=[...new Set([...g.keys(),...c.keys()])].sort((a,b)=>a.localeCompare(b));
+    lead=['Distributor Name'];rows=ds.flatMap(d=>pair([d||'(Blank)'],g.get(d)||[],all?c.get(d)||[]:g.get(d)));foot=pair(['Total'],items,all?[...TO.keys()]:items)}
   else{lead=BH;rows=items.flatMap(b=>pair(binfo(b),[b]));foot=pair(['Total',...Array(BH.length-1).fill('')],items)}
   return{head:[...lead,'Sales Type',...cols],rows,foot,
-    note:`SO-TO Analysis - product-wise Secondary (Share SKU sales) vs Tertiary (scan) volume, ${spanOf(ms[0],ms[ms.length-1])}. ${items.length} outlets.`+(t.unm?` ${t.unm} workshop codes with no Linked Bizom are not counted in Tertiary.`:'')+idNote(idToks(o),new Set(items))}}
+    note:`SO-TO Analysis - product-wise Secondary (Share SKU sales) vs Tertiary (scan) volume, ${spanOf(ms[0],ms[ms.length-1])}. ${items.length} ${all?'Bizom outlets. Tertiary includes all Share Codes.':'outlets.'}`+(t.unm?` ${t.unm} workshop codes with no Linked Bizom are not counted in Tertiary.`:'')+idNote(idToks(o),new Set(items))}}
 
 function bShift(o){
   if(!S.months.size)throw new Error(NOSALES);
@@ -630,8 +639,8 @@ function dd(id,label,onchg,canBif){ // canBif: shows a tick beside Done once som
     if(e.target===p||a==='x'){close();return}
     if(a==='all'){vis().forEach(([v])=>S.add(v));draw();chg()}else if(a==='clr'){vis().forEach(([v])=>S.delete(v));draw();chg()}};
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!p.classList.contains('hide'))close()});
-  return{S,bif,avail:v=>{av=v;txt()},set:o=>{opts=o;S.clear();q.value='';draw();chg()}}}
-const F={dist:dd('fDist','Distributor'),seg:dd('fSeg','Segment',()=>ui(),true),prod:dd('fProd','Product',()=>ui(),true),pack:dd('fPack','Pack Size'),pt:dd('fPT','Pack Type',()=>ui(),true)};
+  return{S,bif,avail:v=>{av=v;txt()},narrow:o=>{opts=o;[...S].forEach(v=>o.includes(v)||S.delete(v));q.value='';draw()},set:o=>{opts=o;S.clear();q.value='';draw();chg()}}}
+const F={dist:dd('fDist','Distributor'),seg:dd('fSeg','Segment',()=>{narrowProducts();ui()},true),prod:dd('fProd','Product',()=>ui(),true),pack:dd('fPack','Pack Size'),pt:dd('fPT','Pack Type',()=>ui(),true)};
 
 function parse(text,fn){return new Promise((res,rej)=>Papa.parse(text,{header:true,skipEmptyLines:true,transformHeader:h=>h.trim(),
   complete:r=>{r.data.forEach(fn);res()},error:rej}))}
