@@ -1638,7 +1638,7 @@ function BootLoader() {
 }
 /* ============================================================
    6. REPORTS — one accordion, one section open at a time:
-      Workshop Search · Workshop Lookup · Workshop Download · Performance Dashboard · Transaction Reports
+      Workshop Search · Workshop Lookup · Workshop Download · Performance Dashboard · Transaction Reports · Data Cleanup
    The three Workshop functions are native panels (they inherit this app's theme).
    SheetJS + PapaParse load from cdnjs the first time a panel needs them.
    NOTE: never use `new Map()` in this file (lucide's "Map" icon shadows it).
@@ -1892,6 +1892,9 @@ function RpDownload() {
 function RpTertiary({ full }) {
     return rh('iframe', { src: 'reports/tertiary/index.html', title: 'Transaction Reports', style: { width: '100%', height: full ? '100%' : 'max(480px, calc(100dvh - 270px))', flex: full ? '1 1 auto' : undefined, minHeight: 0, border: 0, borderRadius: full ? 0 : 10, background: '#F1EEEA', display: 'block' } });
 }
+function RpCleanup() {
+    return rh('iframe', { src: 'reports/tertiary/cleanup.html', title: 'Data Cleanup', style: { width: '100%', height: 480, border: 0, borderRadius: 10, display: 'block' } });
+}
 function RpPerformance() {
     // The KPI dashboard from the reporting app (reports/performance). It draws no background, so the card behind it stays the admin app's own.
     const [h, setH] = useState(360);
@@ -1908,6 +1911,7 @@ const RP_SECTIONS = [
     { key: 'download', title: 'Workshop Download', icon: Download, panel: RpDownload },
     { key: 'performance', title: 'Performance Dashboard', icon: Radar, panel: RpPerformance },
     { key: 'tertiary', title: 'Transaction Reports', icon: BarChart3, panel: RpTertiary },
+    { key: 'cleanup', title: 'Data Cleanup', icon: FileSpreadsheet, panel: RpCleanup },
 ];
 function ReportsScreen() {
     // Accordion: one function open at a time. Transaction Reports opens full-page: the other cards slide up and away,
