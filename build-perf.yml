@@ -1,0 +1,37 @@
+# Rebuilds the small per-ID performance files (reports/tertiary/perf/...) whenever a scan or sales file is uploaded.
+name: Build performance files
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'reports/tertiary/data/scans_*.csv'
+      - 'reports/tertiary/data/sales_*.csv'
+      - 'reports/tertiary/data/manifest.json'
+      - 'tools/build_perf.py'
+  workflow_dispatch:        # lets you press "Run workflow" by hand (Actions tab)
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build performance files
+        run: python tools/build_perf.py
+      - name: Save them to the repo
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add reports/tertiary/perf
+          if git diff --cached --quiet; then
+            echo "No change"
+          else
+            git commit -m "Update performance files"
+            git push
+          fi
