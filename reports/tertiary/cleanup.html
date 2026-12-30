@@ -1,0 +1,65 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Data Cleanup</title>
+<style>:root{color-scheme:light dark}body{font:15px system-ui,sans-serif;max-width:640px;margin:auto;padding:16px}label{display:block;margin:14px 0}select,input,button{font:inherit;padding:6px}pre{white-space:pre-wrap}</style></head><body>
+<h2>Data Cleanup</h2><p><a href="index.html">Back to reports</a></p>
+<label>Data type <select id="type"><option value="tert">Tertiary (scans)</option><option value="sales">Secondary (sales)</option></select></label>
+<label>Raw Excel file <input type="file" id="file" accept=".xlsx,.xlsm,.xlsb,.xls"></label>
+<label>Sheet tab <select id="tab"></select></label>
+<button id="go" disabled>Clean &amp; download CSV</button><pre id="msg"></pre>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const NEED={tert:['ProductName','PackSize','CompanyCategory','WorkshopCode','DistributorName','#OfOilScans','volume','oilChangeDateYear','oilChangeDateMonth','oilChangeDateDay'],
+  sales:['DATE','Dealer_ID','Distributor_Code','ITEMCODE','Qty_In_Ltrs','QTY_PCS']};
+const clean=v=>String(v??'').replace(/\s+/g,' ').trim();
+const nameKey=v=>clean(v).toUpperCase().replace(/\b(PRIVATE|PVT|LIMITED|LTD)\b/g,'').replace(/[^A-Z0-9]/g,'');
+let wb=null;
+const say=t=>$('msg').textContent=t;
+const saved=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const keep=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+async function csv(n){const r=await fetch('data/'+n,{cache:'no-cache'});if(!r.ok)throw new Error('Missing data/'+n);
+  return Papa.parse(await r.text(),{header:true,skipEmptyLines:true,transformHeader:clean}).data}
+const header=n=>(XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,range:0,blankrows:false})[0]||[]).map(clean);
+function pickTab(){if(!wb)return;const t=$('type').value,old=saved('tab_'+t);
+  $('tab').value=wb.SheetNames.includes(old)?old:wb.SheetNames.find(n=>{const h=header(n);return NEED[t].every(c=>h.includes(c))})||wb.SheetNames[0]}
+$('type').value=saved('type')||'tert';$('type').onchange=()=>{pickTab();say('')};
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('go').disabled=true;say('Reading file…');
+  try{wb=XLSX.read(await f.arrayBuffer(),{dense:true});$('tab').replaceChildren(...wb.SheetNames.map(n=>new Option(n,n)));pickTab();$('go').disabled=false;say('Confirm the sheet tab, then click Clean.')}
+  catch(err){say('Could not read the file: '+err.message)}};
+const dmy=(d,m,y)=>String(d).padStart(2,'0')+'-'+String(m).padStart(2,'0')+'-'+y;
+function dateOf(v){if(typeof v==='number'){const p=XLSX.SSF.parse_date_code(v);return p?dmy(p.d,p.m,p.y):''}
+  let m=clean(v).match(/^(\d{4})-(\d\d?)-(\d\d?)/);if(m)return dmy(m[3],m[2],m[1]);
+  m=clean(v).match(/^(\d\d?)[-\/](\d\d?)[-\/](\d{4})/);return m?dmy(m[1],m[2],m[3]):''}
+$('go').onclick=async()=>{try{
+  const t=$('type').value,tab=$('tab').value,h=header(tab),miss=NEED[t].filter(c=>!h.includes(c));
+  if(miss.length)throw new Error('This tab is missing columns: '+miss.join(', '));
+  say('Cleaning…');
+  const rows=XLSX.utils.sheet_to_json(wb.Sheets[tab],{defval:''}).map(r=>Object.fromEntries(Object.entries(r).map(([k,v])=>[clean(k),v])));
+  const dbs=await csv('ref_distributors.csv'),out=[],noProd=new Set(),dropped=new Map();let badDate=0;
+  const drop=n=>dropped.set(n,(dropped.get(n)||0)+1);
+  if(t==='tert'){
+    const P=new Map((await csv('ref_tertiary_products.csv')).map(x=>[clean(x.ProductName).toUpperCase(),x]));
+    const D=new Map(dbs.map(x=>[nameKey(x['DB Name']),clean(x['DB Name'])]));
+    const al=await(await fetch('data/distributors.json',{cache:'no-cache'})).json();
+    for(const [n,list] of Object.entries(al)){const hit=D.get(nameKey(n));if(hit)list.forEach(a=>D.set(nameKey(a),hit))}
+    for(const r of rows){const db=D.get(nameKey(r.DistributorName));if(!db){drop(clean(r.DistributorName));continue}
+      const p=P.get(clean(r.ProductName).toUpperCase());if(!p){noProd.add(clean(r.ProductName));continue}
+      const y=+r.oilChangeDateYear,m=+r.oilChangeDateMonth,d=+r.oilChangeDateDay;if(!(y&&m&&d)){badDate++;continue}
+      out.push({PackSize:r.PackSize,CompanyCategory:clean(r.CompanyCategory),WorkshopCode:clean(r.WorkshopCode),DistributorName:db,'#OfOilScans':r['#OfOilScans'],volume:r.volume,Product:p.Product,'Product Segment':p['Product Segment'],Date:dmy(d,m,y)})}}
+  else{
+    const P=new Map((await csv('ref_secondary_products.csv')).map(x=>[clean(x['Sku Code2']),x]));
+    const D=new Map(dbs.map(x=>[clean(x['DB Code']),clean(x['DB Name'])]));
+    for(const r of rows){const code=clean(r.Distributor_Code),db=D.get(code);if(!db){drop(code+' '+clean(r.Distributor_Name));continue}
+      const sku=clean(r.ITEMCODE).split('_')[0],p=P.get(sku);if(!p){noProd.add(clean(r.ITEMCODE)+' '+clean(r.Item_Name));continue}
+      const date=dateOf(r.DATE);if(!date){badDate++;continue}
+      out.push({DATE:date,'Bizom ID':r.Dealer_ID,Packsize:p.Packsize,Volume:r.Qty_In_Ltrs,'QTY PCS':r.QTY_PCS,DistributorName:db,'Product Category':p['Product Category'],'Product Segment':p['Product Segment'],'Product Hierarchy':p['Product Hierarchy'],'Viscosity Grade':p['Viscosity Grade'],Product:p.Product,'Pack Type':p['Pack Type']})}}
+  const lines=[`Rows read: ${rows.length}`,`Rows kept: ${out.length}`,`Rows outside the distributor filter: ${[...dropped.values()].reduce((a,b)=>a+b,0)}`];
+  if(dropped.size)lines.push(...[...dropped].map(([n,c])=>`  ${n||'(blank)'} (${c})`));
+  if(noProd.size||badDate){say(['No file created. Fix these first.',noProd.size?'Products missing from the reference CSV:\n  '+[...noProd].join('\n  '):'',badDate?`Rows with an unreadable date: ${badDate}`:'',...lines].filter(Boolean).join('\n'));return}
+  if(!out.length){say(['No rows matched the distributor filter.',...lines].join('\n'));return}
+  const months=[...new Set(out.map(o=>{const d=o.Date||o.DATE;return d.slice(6)+'-'+d.slice(3,5)}))].sort();
+  const name=(t==='tert'?'scans_':'sales_')+months[0]+(months.length>1?'_to_'+months.at(-1):'')+'.csv';
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+Papa.unparse(out)],{type:'text/csv'}));a.download=name;a.click();
+  keep('tab_'+t,tab);keep('type',t);say([`Downloaded ${name}`,...lines].join('\n'))
+}catch(err){say(err.message)}};
+</script></body></html>
