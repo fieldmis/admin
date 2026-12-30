@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Data Cleanup</title>
 <style>:root{color-scheme:light dark}body{font:15px system-ui,sans-serif;max-width:640px;margin:auto;padding:16px}label{display:block;margin:14px 0}select,input,button{font:inherit;padding:6px}pre{white-space:pre-wrap}</style></head><body>
-<h2>Data Cleanup</h2><p><a href="index.html">Back to reports</a></p>
+<h2>Data Cleanup</h2><p id="back"><a href="index.html">Back to reports</a></p>
 <label>Data type <select id="type"><option value="tert">Tertiary (scans)</option><option value="sales">Secondary (sales)</option></select></label>
 <label>Raw Excel file <input type="file" id="file" accept=".xlsx,.xlsm,.xlsb,.xls"></label>
 <label>Sheet tab <select id="tab"></select></label>
@@ -9,6 +9,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
+if(window.self!==window.top)$('back').hidden=true;
 const NEED={tert:['ProductName','PackSize','CompanyCategory','WorkshopCode','DistributorName','#OfOilScans','volume','oilChangeDateYear','oilChangeDateMonth','oilChangeDateDay'],
   sales:['DATE','Dealer_ID','Distributor_Code','ITEMCODE','Qty_In_Ltrs','QTY_PCS']};
 const clean=v=>String(v??'').replace(/\s+/g,' ').trim();
