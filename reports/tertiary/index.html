@@ -100,6 +100,7 @@ body.noscroll{overflow:hidden}
 </div>
 <button id="go" disabled>Generate</button><button id="addTab" disabled>Add Tab</button><button id="dl" disabled>Download Excel</button>
 <div id="note"></div>
+<iframe id="cleanFrame" class="hide" title="Data Cleanup" style="width:100%;height:640px;border:0"></iframe>
 <div id="tabs" style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0"></div><div class="w"><table id="t"></table></div>
 
 <script>
@@ -686,7 +687,7 @@ const VIEWS={active:['month','period'],active5:['month'],less5:['month'],inactiv
 const REPS={
  sales:[['sActive','1. Active Outlets (billed min X volume in a month)'],['sInactive','2. Inactive Outlets (not billed in last X months)'],['sTop','3. Top Outlets (by sales volume)']],
  sch:[],
- tert:[['active','1. Active Mechanics (1+ scan in a month)'],['active5','2. Active with 5 Scans (5+ in a month)'],['inactive','3. Inactive Mechanics (none in last 3 months)'],['less5','4. Inactive - Less than 5 Scans in a month'],['top','5. Top Scanners']],
+ tert:[['active','1. Active Mechanics (1+ scan in a month)'],['active5','2. Active with 5 Scans (5+ in a month)'],['inactive','3. Inactive Mechanics (none in last 3 months)'],['less5','4. Inactive - Less than 5 Scans in a month'],['top','5. Top Scanners'],['cleanup','6. Data Cleanup']],
  anal:[['perf','1. Performance Benchmarking'],['soto','2. SO-TO Analysis'],['shift','3. Product Shift Analysis']]};
 const RDESC={sActive:'Bizom IDs that billed at least X volume in a calendar month; month-wise or period total.',
  sInactive:'Bizom IDs that billed in the selected period but not in the last X months of it (month-wise).',
@@ -716,7 +717,8 @@ function monthsFor(r){const d=[...D.months].sort(),sl=[...S.months].sort();
 function fillSel(id,ms,def){const el=$(id),cur=el.value;el.innerHTML=ms.map(m=>`<option value="${m}">${mlabel(m)}</option>`).join('');el.value=ms.includes(cur)?cur:def;mpLabel(id)}
 function fillRep(){const t=$('rtype').value,L=REPS[t==='A'?'anal':t==='S'?'sch':$('cat').value],cur=$('rep').value;$('catBox').classList.toggle('hide',t!=='T');
   $('rep').innerHTML=L.map(([v,l])=>`<option value="${v}">${l}</option>`).join('');$('rep').value=L.some(x=>x[0]===cur)?cur:(L[0]||[''])[0]}
-function ui(){const r=$('rep').value,cur=$('view').value,v=VIEWS[r]||['month'],day=DAYREP.includes(r),nw=NEWREP.includes(r);
+function ui(){const cf=$('rep').value==='cleanup',fr=$('cleanFrame');fr.classList.toggle('hide',!cf);$('go').classList.toggle('hide',cf);if(cf&&!fr.getAttribute('src'))fr.src='cleanup.html';
+  const r=$('rep').value,cur=$('view').value,v=VIEWS[r]||['month'],day=DAYREP.includes(r),nw=NEWREP.includes(r);
   if(r==='perf'){const ms=[...($('pdt').value==='s'?S.months:D.months)].sort(),n=ms.length;
     fillSel('bF',ms,ms[Math.max(0,n-6)]);fillSel('bT',ms,ms[Math.max(0,n-4)]);fillSel('cF',ms,ms[Math.max(0,n-3)]);fillSel('cT',ms,ms[n-1])}
   else{const ms=monthsFor(r);fillSel('from',ms,ms[0]);fillSel('to',ms,ms[ms.length-1])}
