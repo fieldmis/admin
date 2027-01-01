@@ -682,13 +682,13 @@ async function auto(){
 $('bLoad').onclick=async()=>{const s=[...$('fScans').files].sort((a,b)=>a.name.localeCompare(b.name));
   if(!s.length)return st('Select the scan CSV files first.');const m=$('fMaster').files[0],sl=[...$('fSales').files].sort((a,b)=>a.name.localeCompare(b.name));
   await loadAll(s.map(f=>()=>f.arrayBuffer()),m?()=>m.arrayBuffer():null,sl.map(f=>()=>f.arrayBuffer()))};
-const VIEWS={active:['month','period'],active5:['month'],less5:['month'],:['period'],top:['month','period'],
-  sActive:['month','period'],s:['month'],sTop:['month','period'],perf:['period'],soto:['month','period'],shift:['period']};
+const VIEWS={active:['month','period'],active5:['month'],less5:['month'],inactive:['period'],top:['month','period'],
+  sActive:['month','period'],sInactive:['month'],sTop:['month','period'],perf:['period'],soto:['month','period'],shift:['period']};
 const REPS={
- sales:[['sActive','Active Outlets'],['sInactive','Inactive Outlets'],['sTop','Top Outlets']],
+ sales:[['sActive','1. Active Outlets (billed min X volume in a month)'],['sInactive','2. Inactive Outlets (not billed in last X months)'],['sTop','3. Top Outlets (by sales volume)']],
  sch:[],
- tert:[['active','Active Mechanic'],['active5','Active with 5+ Scans'],['inactive','Inactive User'],['less5','Inactive Mechanic(<5 Scan)'],['top','Top Scanners'],['cleanup','6. Data Cleanup']],
- anal:[['perf','Performance Benchmarking'],['soto','SO-TO Analysis'],['shift','Product Shift Analysis']]};
+ tert:[['active','1. Active Mechanics (1+ scan in a month)'],['active5','2. Active with 5 Scans (5+ in a month)'],['inactive','3. Inactive Mechanics (none in last 3 months)'],['less5','4. Inactive - Less than 5 Scans in a month'],['top','5. Top Scanners'],['cleanup','6. Data Cleanup']],
+ anal:[['perf','1. Performance Benchmarking'],['soto','2. SO-TO Analysis'],['shift','3. Product Shift Analysis']]};
 const RDESC={sActive:'Bizom IDs that billed at least X volume in a calendar month; month-wise or period total.',
  sInactive:'Bizom IDs that billed in the selected period but not in the last X months of it (month-wise).',
  sTop:'Top Bizom IDs by sales volume; month-wise or period total.',
